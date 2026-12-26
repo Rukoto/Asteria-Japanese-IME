@@ -9,8 +9,9 @@
   **`update.txt` は二度と置かない。** v5.13.0〜v5.15.0 の更新役が読んで、画面なしに入れてしまう。
 - [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)の続き。なぜ疑われたかは
   確かめていない。報告者の返事を待っている。コード署名は、申し込みが利用者の名前でしかできないので、まだ何もしていない。
-- [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。進め方と見せ方は利用者と決めた(1 文ずつ順に開き、終わりに小さな札を出す)。
-  v5.19.0 で出すので、**v5.18.0 を公開するまで main に入れない**。
+- [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。言葉の間違いを直すところまでできた(下の「v5.19.0 で出すもの」)。
+  **v5.18.0 を公開するまで main に入れない**。入れたら GitHub のアプリの表で、Sandbox にないアプリ(メモ帳・Firefox・VS Code・ターミナル・Excel に似た入力欄)を確かめる。
+  残りは、AI が変換の間違い(「機能は雨だった」)も見つける部分。
 - 待つ間に押したキーの途中の直し(下の「まだ直していないこと」)。
 - 公開と main のビルドが、辞書の元のファイルを配る GitHub の混雑(503)で、始めてすぐ失敗することがあった(12/25〜26 に 4 回)。間を空けてやり直すようにした
   ([PR 433](https://github.com/aruiki/Asteria-Japanese-IME/pull/433)、`mozc/tools/retry_open.py`)。それでも落ちたら、実行をやり直せば通る。
@@ -21,6 +22,14 @@
 公開の前にすること: `mozc/tools/ab_suite.py` で判定用の組を 1 回だけ流して前の版と比べる(どちらの版も `setup_mozc_tree.ps1 -Snapshot` で
 作り直す。12/24 までにこの道具で保存した版には、製品の名前の辞書が入っていない)→ 最後の MSI でアプリの表(「App matrix」。Chrome で打っている間の更新も、同じ実行の中で 16 台で試す)→
 Sandbox で前の版からの更新 → 公開の文は、その版で変わったことだけを書き、前の版の節は `docs/CHANGELOG.md` へ移す(#389)。
+
+**v5.19.0 で出すもの**:
+- **書き終えた文章を選んで変換キーを押すと、言葉の間違いを 1 文ずつ直せる**(REQ-9-11、[ADR 0110](adr/0110-proofread-written-text.md)、
+  [確かめた記録](verification/proofread-written-text-20261227.md))。文の場所を覚えて次の文へ移るのは `src/win32/tip/asteria_proofread.cc`、文に切って間違いを
+  探すのは `src/rewriter/asteria_proofread.cc`、1 文を開くのは `src/engine/engine_converter.cc` の `AsteriaOpenMistakes`。終わりの札は、入力モードの印と同じ窓に
+  出す(`IndicatorInfo.asteria_message`、絵は `src/renderer/win32/asteria_message_image.cc`)。アプリごとのくせ(Chromium・古い入力欄・WPF)は ADR の「はまったこと」にある。
+- **WPF のアプリで、打つたびに候補の窓を消しては出し直していたのを直した**(同じ記録)。`src/win32/tip/tip_text_service.cc` の `OnLayoutChange` が、打ち込む先でない
+  入力欄の知らせを使わない。
 
 **main に入れて、まだ公開していないもの(v5.18.0 で出す)**:
 - **「古い箸でラーメンを食べた。」が「古い橋で」になるのを直した**(#371 の追記、[記録](verification/homophone-tie-20261226.md))。10 字以上の文で、漢字の語だけが
