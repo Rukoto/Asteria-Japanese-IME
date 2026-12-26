@@ -16,9 +16,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use asteria_lm::rerank::Generation;
+use asteria_lm::rerank::{CancelToken, Generation};
 
-use crate::{knobs, ChooseRequest, ChooseResult, Engine, LearnSegment};
+use crate::{knobs, ChooseRequest, ChooseResult, Engine, LearnSegment, Trial};
 
 /// 変換の panic が続けて何回起きたら、エンジンを閉じるか。間に 1 回でも成功すれば数え直す。
 const MAX_PANICS: u32 = 3;
@@ -33,15 +33,17 @@ pub enum EngineStatus {
     Failed(String),
 }
 
-/// 文を選べなかった理由。
+/// 文を選べなかった(変換の間違いを探せなかった)理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChooseError {
     /// まだ読み込み中。
     NotReady,
     /// 読み込みに失敗した。
     Failed(String),
-    /// 時間の上限を超えた(走っていた採点は打ち切った)。
+    /// 時間の上限を超えたか、変換に譲った(走っていた採点は打ち切った)。
     Timeout,
+    /// 文の自然さを比べる AI がない PC。
+    NoAi,
     /// スレッドが止まっている。
     Disconnected,
 }
@@ -54,6 +56,13 @@ enum Job {
         deadline: Instant,
         reply: mpsc::Sender<Result<ChooseResult, ChooseError>>,
     },
+    FindMiswritten {
+        reading: String,
+        surface: String,
+        left_context: String,
+        cancel: CancelToken,
+        reply: mpsc::Sender<Result<Vec<Trial>, ChooseError>>,
+    },
     Learn {
         reading: String,
         left_context: String,
@@ -65,6 +74,8 @@ enum Job {
 pub struct EngineHandle {
     jobs: Mutex<Option<mpsc::Sender<Job>>>,
     generation: Generation,
+    /// 書き終えた文を調べる要求の世代。変換が来たら進めて、そちらに譲る。
+    proofreading: Generation,
     status: Arc<Mutex<EngineStatus>>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
@@ -108,6 +119,7 @@ impl EngineHandle {
         Self {
             jobs: Mutex::new(Some(tx)),
             generation,
+            proofreading: Generation::new(),
             status,
             worker: Mutex::new(Some(worker)),
         }
@@ -140,8 +152,9 @@ impl EngineHandle {
             EngineStatus::Failed(e) => return Err(ChooseError::Failed(e)),
             EngineStatus::Ready => {}
         }
-        // 前の要求がまだ走っていれば打ち切る(新しい読みのほうが大事)。
+        // 前の要求がまだ走っていれば打ち切る(新しい読みのほうが大事)。書き終えた文を調べていれば、それも止める。
         let generation = self.generation.advance();
+        self.proofreading.advance();
         let (reply, rx) = mpsc::channel();
         if !self.send(Job::Choose {
             request,
@@ -162,6 +175,44 @@ impl EngineHandle {
         }
     }
 
+    /// 書き終えた文 `surface`(読み `reading`)の、変換の間違いを前から順に返す。走っている変換は止めず、終わるのを待つ。
+    /// 変換が来たら譲って [`ChooseError::Timeout`]。もう一度頼めばよい。
+    pub fn find_miswritten(
+        &self,
+        reading: &str,
+        surface: &str,
+        left_context: &str,
+        timeout: Duration,
+    ) -> Result<Vec<Trial>, ChooseError> {
+        match self.status() {
+            EngineStatus::Loading => return Err(ChooseError::NotReady),
+            EngineStatus::Failed(e) => return Err(ChooseError::Failed(e)),
+            EngineStatus::Ready => {}
+        }
+        let generation = self.proofreading.advance();
+        let (reply, rx) = mpsc::channel();
+        if !self.send(Job::FindMiswritten {
+            reading: reading.to_owned(),
+            surface: surface.to_owned(),
+            left_context: left_context.to_owned(),
+            cancel: self
+                .proofreading
+                .token(generation)
+                .until(Instant::now() + timeout),
+            reply,
+        }) {
+            return Err(ChooseError::Disconnected);
+        }
+        match rx.recv_timeout(timeout) {
+            Ok(r) => r,
+            Err(RecvTimeoutError::Timeout) => {
+                self.proofreading.cancel(generation);
+                Err(ChooseError::Timeout)
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(ChooseError::Disconnected),
+        }
+    }
+
     /// 確定した結果を学習へ渡す(待たない)。
     pub fn learn(&self, reading: &str, left_context: &str, segments: Vec<LearnSegment>) -> bool {
         self.send(Job::Learn {
@@ -174,6 +225,7 @@ impl EngineHandle {
     /// 走っている採点を打ち切る。
     pub fn cancel(&self) {
         self.generation.advance();
+        self.proofreading.advance();
     }
 }
 
@@ -223,6 +275,29 @@ fn serve(
                         }
                     }
                 }
+            }
+            Job::FindMiswritten {
+                reading,
+                surface,
+                left_context,
+                cancel,
+                reply,
+            } => {
+                let found = catch_unwind(AssertUnwindSafe(|| {
+                    if cancel.is_cancelled() {
+                        return Err(ChooseError::Timeout);
+                    }
+                    engine
+                        .miswritten(&reading, &surface, &left_context, &cancel)
+                        .ok_or(if cancel.is_cancelled() {
+                            ChooseError::Timeout
+                        } else {
+                            ChooseError::NoAi
+                        })
+                }));
+                let _ = reply.send(found.unwrap_or_else(|_| {
+                    Err(ChooseError::Failed("校正の途中で異常が起きた".to_owned()))
+                }));
             }
             Job::Learn {
                 reading,

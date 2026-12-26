@@ -124,13 +124,13 @@ fn mentioned(before: &str, word: &Word) -> bool {
 
 /// 文の中の 1 語。
 #[derive(Debug, Clone)]
-struct Word {
+pub(crate) struct Word {
     /// 読み(カタカナ)と、文の読みの中の場所。
     reading: String,
     at: std::ops::Range<usize>,
-    text: String,
+    pub(crate) text: String,
     /// 同じ読みの語の組。語幹の読みと、送りがながあるか(納めた・治める は同じ組)。
-    group: Option<(String, bool)>,
+    pub(crate) group: Option<(String, bool)>,
 }
 
 impl Word {
@@ -157,10 +157,10 @@ impl Word {
 }
 
 /// 語の並び。
-struct Sentence(Vec<Word>);
+pub(crate) struct Sentence(pub(crate) Vec<Word>);
 
 impl Sentence {
-    fn new(dict: &Dictionary, reading: &str, surface: &str) -> Option<Self> {
+    pub(crate) fn new(dict: &Dictionary, reading: &str, surface: &str) -> Option<Self> {
         let r: Vec<char> = reading.chars().collect();
         let s: Vec<char> = surface.chars().collect();
         let words = align_reading(dict, reading, surface)?;
@@ -177,7 +177,7 @@ impl Sentence {
             .collect()
     }
 
-    fn whole(&self, swap: Option<(usize, &str)>) -> String {
+    pub(crate) fn whole(&self, swap: Option<(usize, &str)>) -> String {
         self.text(0..self.0.len(), swap)
     }
 
@@ -245,15 +245,15 @@ impl Sentence {
 }
 
 /// 同じ読みの別の表記。
-struct Alternative {
-    text: String,
+pub(crate) struct Alternative {
+    pub(crate) text: String,
     /// 今の表記より、どれだけよく使うか(自然対数)。今の表記の方がよく使えば 0。
-    common: f64,
+    pub(crate) common: f64,
 }
 
 /// 語 `word` の、同じ読み・同じ送りがなの別の表記(よく使う順)。「締めて」のように後ろの仮名まで 1 語になっていて、別の表記が
 /// ないときは、「締め」まで縮めて探す(閉めて)。
-fn alternatives(dict: &Dictionary, word: &Word) -> Vec<Alternative> {
+pub(crate) fn alternatives(dict: &Dictionary, word: &Word) -> Vec<Alternative> {
     let (mut reading, mut text) = (word.reading.as_str(), word.text.as_str());
     let mut rest = String::new();
     loop {

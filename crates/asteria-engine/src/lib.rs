@@ -18,6 +18,7 @@ pub mod effort;
 mod knobs;
 pub mod mitsume;
 mod mixed;
+mod proofread;
 mod rank;
 mod repeat;
 pub(crate) mod review;
@@ -35,12 +36,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use asteria_dict::Dictionary;
 use asteria_learn::{cues_of, ContextHistory, LearnSegmentRequest, LearnedSentence};
-use asteria_lm::rerank::Scorer;
+use asteria_lm::rerank::{CancelToken, Scorer};
 use asteria_lm::ScoreWeights;
 use asteria_proto::ipc::InputScope;
 
 pub use asteria_common::kana::hira_to_kata;
 pub use mixed::{EnglishWords, Word};
+pub use proofread::Trial;
 pub use rank::{
     apply_homophone_bias, incumbent_second, keep_incumbent, notation_only, place_extras,
     rank_surfaces, rank_surfaces_scored, symbols_like_reading, HomophoneBias, KeepMargins,
@@ -229,6 +231,45 @@ impl Engine {
 
     pub fn has_scorer(&self) -> bool {
         self.scorer.is_some()
+    }
+
+    /// 書き終えた文 `surface`(読み `reading`)の、変換の間違いを前から順に返す(docs/adr/0111)。LLM のない PC と、
+    /// 打ち切られたときは `None`。
+    pub fn miswritten(
+        &mut self,
+        reading: &str,
+        surface: &str,
+        left_context: &str,
+        cancel: &CancelToken,
+    ) -> Option<Vec<Trial>> {
+        let scorer = self.scorer.as_mut()?;
+        proofread::mistakes(
+            &self.dict,
+            scorer.as_mut(),
+            reading,
+            surface,
+            left_context,
+            cancel,
+        )
+    }
+
+    /// 書き終えた文の語を、1 つずつ同じ読みの別の表記に替えて比べた結果の全部(指摘する線を決めるため)。
+    pub fn written_trials(
+        &mut self,
+        reading: &str,
+        surface: &str,
+        left_context: &str,
+        cancel: &CancelToken,
+    ) -> Option<Vec<Trial>> {
+        let scorer = self.scorer.as_mut()?;
+        proofread::trials(
+            &self.dict,
+            scorer.as_mut(),
+            reading,
+            surface,
+            left_context,
+            cancel,
+        )
     }
 
     /// 確定した結果を文脈の学習へ渡す(asteria-server の確定の学習と同じ手順、docs/adr/0082)。
