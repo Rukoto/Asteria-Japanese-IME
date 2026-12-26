@@ -776,27 +776,29 @@ def space_through_sentence(a):
     a.d.press("space")
     start = window("1 語")
     texts = []
-    for times in (1, 2, 7):
+    for times in (7, 1, 2):
         a.clear()
         a.d.type("kokonosobayanohasihakitanai", gap=0.01)
         a.d.press("space", gap=4.0)  # GPU のない PC では、変換に何秒かかかることがある
         for i in range(2, times + 1):
             a.d.press("space")
             left = window(f"Space {i} 回目")
-            if i in (2, 7):
+            if i == times:
                 shot(a.out / f"{a.name}-sentence-{i}.png")
             need(abs(left - start) <= 3, f"Space {i} 回目で、窓が打ち始めから動いた: {start} → {left}")
+        if times == 7:
+            continue  # 決めない。珍しい候補(椅は)を覚えると、次のアプリでは 1 番目になり、順番が変わる。
         if times == 1:
             shot(a.out / f"{a.name}-sentence-1.png")
         a.d.press("enter", gap=0.5)
         a.flush()
         wait(lambda: a.text().strip(), 4)
         texts.append(a.settled())
-    first, second, last = texts
+    first, second = texts
     # 先頭の「ここの」はそのままで、後ろの言葉が変わる。
     need(first.startswith("ここの") and second.startswith("ここの") and first != second,
          f"文の途中が変わっていない: {first!r} → {second!r}")
-    return last
+    return second
 
 
 def mode_per_app(a):
