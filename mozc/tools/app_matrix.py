@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLSID, PROFILE = "{2A1ADAE4-8061-4AC0-A7D4-713BF8DCB591}", "{455A87E7-275F-4582-92CB-6600917A436D}"
 TIP = f"0411:{CLSID}{PROFILE}"
 VK = dict(enter=0x0D, space=0x20, esc=0x1B, back=0x08, delete=0x2E, down=0x28, left=0x25, end=0x23, convert=0x1C, ime_on=0x16,
-          ime_off=0x1A, kanji=0x19, ctrl=0x11, a=0x41, tab=0x09, f7=0x76, home=0x24, hiragana=0xF2, f2=0x71, f5=0x74)
+          ime_off=0x1A, kanji=0x19, ctrl=0x11, a=0x41, b=0x42, tab=0x09, f7=0x76, home=0x24, hiragana=0xF2, f2=0x71, f5=0x74)
 
 
 def disposable():
@@ -120,6 +120,14 @@ class Desk:
             self.send(self.key(vk, False), self.key(vk, True))
             if gap:
                 time.sleep(gap)
+
+    def write(self, text):
+        """文字をそのまま入れる(日本語入力を通さない)。日本語入力を切ってから呼ぶ。"""
+        for ch in text:
+            down, up = _Input(type=1), _Input(type=1)
+            down.u.ki, up.u.ki = _Key(0, ord(ch), 4, 0, 0), _Key(0, ord(ch), 6, 0, 0)  # KEYEVENTF_UNICODE
+            self.send(down, up)
+            time.sleep(0.01)
 
     def click(self, x, y):
         self.u.SetCursorPos(x, y)
@@ -283,7 +291,8 @@ class Wpf(Host):
 class Console(App):
     """コマンドの窓。1 行ずつ読むプログラムを動かし、受け取った行を見る。"""
     skip = ("click_while_typing", "reconvert", "reconvert_cancel", "reconvert_sentence", "pick_with_mouse", "long_sentence",
-            "tab_prediction", "mode_per_app", "edit_after_commit")
+            "tab_prediction", "mode_per_app", "edit_after_commit", "proofread", "proofread_fast", "proofread_cancel",
+            "proofread_type_on", "proofread_lines", "proofread_far", "proofread_nothing")
 
     def launch(self):
         self.file = Path(tempfile.mkdtemp()) / "lines.txt"
@@ -339,10 +348,14 @@ PAGE = """<!doctype html><meta charset=utf-8><title>MARKER</title>
 FIELD<script>
 const f=document.querySelector('.f');let seq=0,log=[],composing=false;f.focus();
 const value=()=>f.value!==undefined?f.value:f.innerText.replace(/\\n$/,'').replace(/\\u00a0/g,' ');
-function send(){fetch('/state',{method:'POST',body:JSON.stringify({seq:++seq,value:value(),composing,log:log.slice(-60)})}).catch(()=>{})}
+const marked=()=>f.selectionEnd!==undefined?f.selectionEnd-f.selectionStart:getSelection().toString().length;
+const down=()=>Math.round(f.scrollTop+document.scrollingElement.scrollTop);
+function send(){fetch('/state',{method:'POST',body:JSON.stringify({seq:++seq,value:value(),composing,marked:marked(),down:down(),html:f.innerHTML,log:log.slice(-60)})}).catch(()=>{})}
 for(const n of ['compositionstart','compositionupdate','compositionend','input','click','dblclick'])f.addEventListener(n,e=>{
  if(e.type=='compositionstart')composing=true;if(e.type=='compositionend')composing=false;
  log.push([e.type,e.data,e.inputType,value()]);send()});
+let later;const soon=()=>{clearTimeout(later);later=setTimeout(send,100)};
+document.addEventListener('selectionchange',soon);document.addEventListener('scroll',soon,true);
 send();
 </script>"""
 
@@ -907,6 +920,156 @@ def mistake_left(a):
     return "次の試合で汚名挽回したい次の試合で汚名返上したい"
 
 
+# 書き終えた文章の校正(docs/adr/0110)。2 文目には間違いがない。直すと、1 文目は字が増え、4 文目は減る。
+WRITTEN = ("明日の会議には来れると思います。", "天気がよい。", "次の試合で汚名挽回したい。", "今日は休まさせていただきます。")
+FIXED = ("明日の会議には来られると思います。", "天気がよい。", "次の試合で汚名返上したい。", "今日は休ませていただきます。")
+
+
+def write_and_proofread(a, sentences, between=""):
+    """文章を入れ、全部を選んで変換キーを押す。"""
+    a.ime(False)
+    for n, sentence in enumerate(sentences):
+        if n and between:
+            a.d.press("enter")
+        a.d.write(sentence)
+    a.ime(True)
+    text = between.join(sentences)
+    need(wait(lambda: a.text() == text, 5), f"文章が入らない: {a.text()!r}")
+    a.d.press("a", "ctrl")
+    a.d.press("convert")
+
+
+def opened(a, sentences, picture, between=""):
+    """間違いのある文が開き、字はまだ変わっていない。"""
+    need(wait(a.d.candidates, 10), f"一覧が開かない: {picture}")
+    see(a, between.join(sentences), picture, 0)
+
+
+def finished(a, picture):
+    """終わって、札が出たところを撮る。"""
+    need(wait(lambda: not a.d.candidates(), 3), f"終わっても一覧が残っている: {picture}")
+    time.sleep(0.4)
+    shot(a.out / f"{a.name}-{picture}.png")
+
+
+def fix_and_go(a, gap=0.4):
+    """開いている間違いを直して、次へ進む。"""
+    a.d.press("space", gap=gap)
+    a.d.press("enter", gap=gap)
+
+
+def proofread(a):
+    """書き終えた文章を選んで変換キー: 間違いの文が順に開き、Space で直し、Enter で次へ移る(docs/adr/0110)"""
+    write_and_proofread(a, WRITTEN)
+    opened(a, WRITTEN, "proofread-1")
+    fix_and_go(a)
+    opened(a, FIXED[:2] + WRITTEN[2:], "proofread-2")
+    fix_and_go(a)
+    opened(a, FIXED[:3] + WRITTEN[3:], "proofread-3")
+    fix_and_go(a, 0.2)
+    finished(a, "proofread-done")
+    return "".join(FIXED)
+
+
+def proofread_fast(a):
+    """校正で Space と Enter を続けて速く押しても、改行が入ったり、文がこわれたりしない"""
+    write_and_proofread(a, WRITTEN)
+    need(wait(a.d.candidates, 10), "一覧が開かない")
+    for _ in range(3):
+        fix_and_go(a, 0.02)
+    return "".join(FIXED)
+
+
+def proofread_cancel(a):
+    """校正の途中で Esc: 開いていた文は書いたとおりに戻り、決めた文は直ったまま、そこで終わる"""
+    write_and_proofread(a, WRITTEN)
+    opened(a, WRITTEN, "proofread-cancel-1")
+    a.d.press("space", gap=0.4)
+    a.d.press("esc", gap=0.4)
+    finished(a, "proofread-cancel-2")
+    a.flush()
+    see(a, "".join(WRITTEN), "proofread-cancel-3", 0)
+    a.d.press("a", "ctrl")
+    a.d.press("convert")
+    for done in range(2, 4):
+        need(wait(a.d.candidates, 10), "一覧が開かない")
+        fix_and_go(a)
+        need(wait(a.d.candidates, 5), f"{done} つ目の一覧が開かない")
+    a.d.press("space", gap=0.4)
+    a.d.press("esc", gap=0.4)
+    finished(a, "proofread-cancel-4")
+    return "".join(FIXED[:3] + WRITTEN[3:])
+
+
+def proofread_type_on(a):
+    """校正の途中で続けて打つ: 見えているとおりに決まり、打った字がその後ろに入る。ほかの文は書いたとおり"""
+    write_and_proofread(a, WRITTEN)
+    need(wait(a.d.candidates, 10), "一覧が開かない")
+    a.d.press("space", gap=0.4)
+    a.d.type("hai")
+    a.d.press("enter", gap=0.4)
+    finished(a, "proofread-type-on")
+    return FIXED[0] + "はい" + "".join(WRITTEN[1:])
+
+
+def proofread_lines(a):
+    """段落をまたいで校正しても、改行はそのまま残る"""
+    write_and_proofread(a, WRITTEN, "\n")
+    opened(a, WRITTEN, "proofread-lines", "\n")
+    for _ in range(3):
+        fix_and_go(a, 0.5)
+    return "\n".join(FIXED)
+
+
+def proofread_far(a):
+    """直す文が画面の外にあっても、見える所まで動いてから開く。文章を選んだときの色は、開いたら消える"""
+    written = (WRITTEN[0], *WRITTEN[1:2] * 30, WRITTEN[2])
+    fixed = (FIXED[0], *written[1:-1], FIXED[2])
+
+    def looked(at_top, picture):
+        opened(a, written if at_top else fixed[:-1] + written[-1:], picture, "\n")
+        if isinstance(a, Web):
+            need(wait(lambda: a.state["marked"] == 0, 3), f"選んだときの色が残っている: {a.state['marked']} 字")
+            # カーソルが見える所まで動くので、いちばん上に戻っても 2 画素ほどずれる。
+            need(wait(lambda: (a.state["down"] < 20) == at_top, 3), f"開いた文が見えていない: {a.state['down']}")
+
+    write_and_proofread(a, written, "\n")
+    looked(True, "proofread-far-1")
+    fix_and_go(a)
+    looked(False, "proofread-far-2")
+    fix_and_go(a)
+    return "\n".join(fixed)
+
+
+def proofread_style(a):
+    """太字の混ざった文を校正しても、太字がそのまま残る"""
+    if not isinstance(a, EdgeEditable):
+        raise Skipped
+    a.ime(False)
+    for n, part in enumerate(("明日の", "会議", "には", "来れる", "と思います。")):
+        if n:
+            a.d.press("b", "ctrl")
+        a.d.write(part)
+    a.ime(True)
+    a.d.press("a", "ctrl")
+    a.d.press("convert")
+    need(wait(a.d.candidates, 10), "一覧が開かない")
+    shot(a.out / f"{a.name}-proofread-style.png")
+    fix_and_go(a)
+    want = "明日の<b>会議</b>には<b>来られる</b>と思います。"
+    need(wait(lambda: a.state["html"] == want, 5), f"書式が変わった: {a.state['html']}")
+    return "明日の会議には来られると思います。"
+
+
+def proofread_nothing(a):
+    """間違いのない文章を選んで変換キー: 字は変わらず、一覧も開かない"""
+    write_and_proofread(a, FIXED)
+    time.sleep(1)
+    shot(a.out / f"{a.name}-proofread-nothing.png")
+    need(not a.d.candidates(), "間違いがないのに一覧が開いた")
+    return "".join(FIXED)
+
+
 def click_back(a):
     """別の窓から戻るときの 1 回のクリックが、ダブルクリックにならない(#308)"""
     if not isinstance(a, Web):
@@ -1032,7 +1195,8 @@ CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, 
          switched_off_while_typing, type_on_at_once, space_twice, cancel_at_once, fast_typing, go_on_typing,
          backspace, cancel, pick_with_keys, pick_with_mouse, leave_and_return, click_while_typing, latin_and_back,
          toggle_key, reconvert, reconvert_cancel, reconvert_sentence, long_sentence, space_through_sentence, katakana_key, tab_prediction,
-         mistake_notice, mistake_tab, mistake_left, click_back, mode_per_app]
+         mistake_notice, mistake_tab, mistake_left, proofread, proofread_fast, proofread_cancel,
+         proofread_type_on, proofread_lines, proofread_far, proofread_style, proofread_nothing, click_back, mode_per_app]
 LAST = [server_restart, fixed_from_start, killed_while_starting]  # 変換サーバーを止めるので、最後に試す
 APPS = dict(notepad=Notepad, edit=Host, richedit=Host, wpf=Wpf, edge=Edge, edge_editable=EdgeEditable, chrome=Chrome,
             firefox=Firefox, vscode=VSCode, console=Console)
