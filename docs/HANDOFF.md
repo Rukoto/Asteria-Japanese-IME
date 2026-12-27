@@ -1,10 +1,10 @@
 # 現在の引き継ぎ(2026-12-27、公開版は v5.18.0、次は v5.19.0)
 
 **次にやること**:
-- **v5.18.0 の知らせを始める。** 12/27 22:09 に公開し、公開したファイルも確かめた([記録](verification/release-v5180-20261227.md))。知らせ(`notice.txt`)は、まだ
-  v5.17.1 のまま。利用者の了承をもらってから、10 台に 1 台で始める(`python -X utf8 mozc/tools/sign_update.py make v5.18.0 --percent 10 --msi <確かめた Asteria64.msi>
-  --out notice.txt` → `publish`)。1 日たって不具合の報告がなければ 100 に広げる。不具合が見つかったら `sign_update.py stop`。確かめた MSI は
-  `D:\Asteria\builds\check-v5180\release\v5.18.0\`。#371 と #394 への返事も、文面の了承をもらってから書く。
+- **v5.18.0 の知らせを、全員に広げる。** 12/27 22:09 に公開し([記録](verification/release-v5180-20261227.md))、22:47 に 10 台に 1 台で知らせ始めた(利用者の了承ずみ)。
+  12/28 の 23 時を過ぎても不具合の報告がなければ、`python -X utf8 mozc/tools/sign_update.py make v5.18.0 --percent 100 --msi <確かめた Asteria64.msi> --out notice.txt` で
+  作り直して `publish` する。広げる前に利用者に聞く。報告があれば `sign_update.py stop`。確かめた MSI は `D:\Asteria\builds\check-v5180\release\v5.18.0\`。
+  #371 と #394 には、直したことを返事した。
   **`update.txt` は二度と置かない。** v5.13.0〜v5.15.0 の更新役が読んで、画面なしに入れてしまう。
 - [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)の続き。なぜ疑われたかは
   確かめていない。報告者の返事を待っている。コード署名は、申し込みが利用者の名前でしかできないので、まだ何もしていない。
