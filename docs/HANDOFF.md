@@ -4,17 +4,17 @@
 - **v5.18.0 を公開する。** 版の番号・公開の文・README・使い方は、もう v5.18.0 に合わせてある。公開の前の比較と、
   MSI の確認(アプリの表・v5.17.1 からの入れ替え・設定画面・報告された文)は済んだ([記録](verification/release-v5180-20261227.md))。
   残りは、利用者の「公開して」を待って「Mozc (Windows)」を手動で実行し、公開したファイルを確かめること。公開したら #371 と #394 に知らせる(文面は利用者の了承を取る)。
-- **v5.17.1 の知らせを、全員に広げる。** 12/26 14:08 に 10 台に 1 台で始めた。12/27 の 14 時を過ぎても不具合の報告がなければ、
-  `python -X utf8 mozc/tools/sign_update.py make v5.17.1 --percent 100 --msi <確かめた Asteria64.msi> --out notice.txt` で作り直して `publish` する(利用者の了承ずみ)。
-  報告があれば `sign_update.py stop`。確かめた MSI は `D:\Asteria\builds\check-v5171\release\v5.17.1\`。
+- v5.17.1 の知らせは、12/27 14:12 に全員に広げた(12/26 14:08 に 10 台に 1 台で始め、1 日たって不具合の報告は 0 件)。不具合が見つかったら
+  `python mozc/tools/sign_update.py stop` で止める。
   **`update.txt` は二度と置かない。** v5.13.0〜v5.15.0 の更新役が読んで、画面なしに入れてしまう。
 - [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)の続き。なぜ疑われたかは
   確かめていない。報告者の返事を待っている。コード署名は、申し込みが利用者の名前でしかできないので、まだ何もしていない。
-- [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。言葉の間違いを直すところまでできた(下の「v5.19.0 で出すもの」)。
-  **v5.18.0 を公開するまで main に入れない**。入れたら GitHub のアプリの表で、Sandbox にないアプリ(メモ帳・Firefox・VS Code・ターミナル・Excel に似た入力欄)を確かめる。
-  残りは、AI が変換の間違い(「機能は雨だった」)も見つける部分。
+- [カード 105](tasks/done/105-proofreading.md)(書き終えた文を選んで校正する)は、AI が変換の間違いも見つけるところまでできた(下の「v5.19.0 で出すもの」)。
+  **v5.18.0 を公開するまで main に入れない**。Sandbox にないアプリ(メモ帳・Firefox・VS Code)でも、公開の仕事を除いた使い捨ての枝を GitHub で組み立てて、
+  同じ操作を確かめてある。入れたら、main の MSI でもう一度アプリの表を流す。
+- [カード 110](tasks/110-read-text-in-old-boxes.md)(古い入力欄でも、前の文を読んで変換する)。校正を作っている間に見つけた。まだ手を付けていない。
 - 待つ間に押したキーの途中の直し(下の「まだ直していないこと」)。
-- 公開と main のビルドが、辞書の元のファイルを配る GitHub の混雑(503)で、始めてすぐ失敗することがあった(12/25〜26 に 4 回)。間を空けてやり直すようにした
+- 公開と main のビルドが、辞書の元のファイルを配る GitHub の混雑(503)で、始めてすぐ失敗することがある(12/25〜27 に 5 回)。間を空けてやり直すようにした
   ([PR 433](https://github.com/aruiki/Asteria-Japanese-IME/pull/433)、`mozc/tools/retry_open.py`)。それでも落ちたら、実行をやり直せば通る。
 
 ふだんの公開は週 1 回にまとめる(利用者、2026-12-22。入力できないなどの重い不具合だけすぐ出す)。
@@ -29,8 +29,24 @@ Sandbox で前の版からの更新 → 公開の文は、その版で変わっ�
   [確かめた記録](verification/proofread-written-text-20261227.md))。文の場所を覚えて次の文へ移るのは `src/win32/tip/asteria_proofread.cc`、文に切って間違いを
   探すのは `src/rewriter/asteria_proofread.cc`、1 文を開くのは `src/engine/engine_converter.cc` の `AsteriaOpenMistakes`。終わりの札は、入力モードの印と同じ窓に
   出す(`IndicatorInfo.asteria_message`、絵は `src/renderer/win32/asteria_message_image.cc`)。アプリごとのくせ(Chromium・古い入力欄・WPF)は ADR の「はまったこと」にある。
+  **ブラウザーでは、選んだ所の全体を 1 つの変換中の文として開く**(`asteria_proofread.cc` の `TakeWhole`)。1 文だけを変換中にすると、Discord や Teams のような
+  ページで、残りの文が消える。まねた欄はアプリの表の `edge_model`。
+- **校正のとき、変換の間違い(「機能は雨だった」→昨日)も AI が見つける**(REQ-9-12、[ADR 0111](adr/0111-ai-finds-miswritten-words.md)、
+  [測った記録](verification/miswritten-words-20261227.md))。正しい文への余計な指摘は 10,427 文のうち 5 件。見つかるのは、ありそうな間違いの 4 つに 1 つから 3 つに 1 つ。
+  語ごとに同じ読みの別の語へ替えた文を作って、2 つの AI に比べさせるのは `crates/asteria-engine/src/proofread.rs`、裏で順に調べるのは
+  `src/engine/asteria_miswritten_finder.cc`、続きを開くのは `src/win32/tip/asteria_proofread.cc`。GPU のない PC では動かない。
 - **WPF のアプリで、打つたびに候補の窓を消しては出し直していたのを直した**(同じ記録)。`src/win32/tip/tip_text_service.cc` の `OnLayoutChange` が、打ち込む先でない
   入力欄の知らせを使わない。
+- **古い入力欄(EDIT)で、選び直しや校正の途中でほかの所をクリックすると、その後の Enter で、変換中の文がクリックした所にもう 1 つ入っていたのを直した**
+  (同じ記録)。窓に字を尋ねたり、窓の字を書き換えたりするのは `src/win32/tip/asteria_window_text.cc`、選ばれている所を見張るのは `asteria_proofread.cc` の
+  `OnWatchTimer`。
+- **ブラウザーで、打っている途中でカーソルを左へ戻してから別の窓へ移ると、カーソルより後ろの字が消えていたのを直した**(同じ記録。公開している版にもある)。
+  Chromium は、変換が外から終わると、カーソルのある所までしか残さない。`src/win32/tip/tip_edit_session_impl.cc` の `AsteriaKeepAllText`。
+- **昔の作り(ANSI)のアプリの入力欄で、文字を選んで変換キーを押しても何も起きなかったのを直した**(同じ記録)。VB6 や古い Delphi の業務用アプリの EDIT は、選んだ字を
+  渡してこないので、窓に尋ねる。Shift_JIS で渡してくる入力欄の字は、Unicode に直して読む(`src/win32/base/imm_reconvert_string.cc`)。
+  場所や長さは、窓と同じ作りの頼み方で尋ねる(`asteria_window_text.cc` の `Ask`)。違うと、ほかのソフトが窓の知らせを見張っているときに、選ぶ所が 2 倍になる。
+- **Firefox の書式つきの欄(メールやチャットの入力欄など)で、全部を選んで変換キーを押しても選び直しが始まらなかったのを直した**(同じ記録)。文章の頭にある
+  見えない改行を外す。`src/win32/tip/tip_surrounding_text.cc` の `SkipHiddenLineBreak`。
 
 **main に入れて、まだ公開していないもの(v5.18.0 で出す)**:
 - **「古い箸でラーメンを食べた。」が「古い橋で」になるのを直した**(#371 の追記、[記録](verification/homophone-tie-20261226.md))。10 字以上の文で、漢字の語だけが

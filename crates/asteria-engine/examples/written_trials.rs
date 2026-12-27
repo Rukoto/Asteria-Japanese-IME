@@ -1,7 +1,8 @@
 //! 書き終えた文の変換の間違いを見つける線を決めるための道具(docs/adr/0111)。
 //!
-//! 1 行 1 件の JSON {"id", "text", "reading", "left"} を読み、語を 1 つずつ同じ読みの別の表記に替えたときの、文全体の自然さの差を
-//! 書き出す。
+//! 1 行 1 件の JSON {"id", "text", "reading", "left"} を読み、語を 1 つずつ同じ読みの別の漢字に替えたときの、2 つの AI の点の差を
+//! 書き出す([始まり, 終わり, 書いてある字, 替えた字, LLM の差, よく使う分, 変換用の AI の差])。変換用の AI には、LLM の差が
+//! `ASTERIA_ENGINE_PROOFREAD_ACCEPT` 以上のものだけを尋ねる。線を決めるときは、小さくして動かす。
 //!
 //! 使い方: cargo run --release -p asteria-engine --example written_trials -- <入力.jsonl> <出力.jsonl> [<インストール先>]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -56,7 +57,8 @@ fn main() {
                     t.written,
                     t.right,
                     (t.gain * 100.0).round() / 100.0,
-                    (t.common * 100.0).round() / 100.0
+                    (t.common * 100.0).round() / 100.0,
+                    t.converter.map(|c| (c * 100.0).round() / 100.0)
                 ])
             })
             .collect();

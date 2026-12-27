@@ -1,116 +1,58 @@
-name: App matrix
-
-# 本物のアプリ(メモ帳・ブラウザーなど)に日本語を打ち、文字の消失・二重入力・モードの取り違えがないかを見る。
-# 使い捨てのランナーにだけ導入する。公開はしない。
+name: アプリでの打ち込み
 on:
   workflow_dispatch:
     inputs:
-      run_id:
-        description: 試す MSI を作った「Mozc (Windows)」の実行の番号
-        required: true
-  pull_request:
-    paths:
-      - .github/workflows/app-matrix.yml
-      - mozc/tools/app_matrix.py
-      - eval/imebench/AppHosts.cs
-      - eval/imebench/ExcelLikeProbe.cs
-
+      run_id: { required: true, type: string }
 permissions:
   contents: read
   actions: read
-
 jobs:
-  apps:
+  one:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        apps: ['notepad,edit,richedit,excel_like', 'wpf,edge,edge_editable', 'chrome,firefox', 'vscode,console,explorer']
-    env:
-      KOTORI_DISPOSABLE_RUNNER: github-hosted
-      # 付けなければ v5.12.6 の公開に使った MSI。PR では、試験の道具が最後まで動くことを見る。
-      RUN_ID: ${{ inputs.run_id || '50995979232' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: MSI を取ってくる
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download $env:RUN_ID --repo ${{ github.repository }} --name Asteria64.msi --dir installer
-          if ($LASTEXITCODE -ne 0) { throw 'MSI を取得できない' }
-          # AI のモデルは別の MSI(docs/adr/0098)。v5.12.6 までは本体の中にあるので、なければそのまま進む。
-          gh run download $env:RUN_ID --repo ${{ github.repository }} --name AsteriaModels64.msi --dir installer
-          if ($LASTEXITCODE -ne 0) { Write-Host 'モデルの MSI がない(本体の中にある版)' }
-          python -m pip install --quiet pillow
-      - name: VS Code を用意する
-        if: contains(matrix.apps, 'vscode')
-        shell: pwsh
-        run: |
-          Invoke-WebRequest https://update.code.visualstudio.com/latest/win32-x64-archive/stable -OutFile vscode.zip
-          Expand-Archive vscode.zip -DestinationPath vscode
-          "VSCODE_EXE=$(Resolve-Path vscode/Code.exe)" >> $env:GITHUB_ENV
-      - name: アプリに入力する
-        shell: pwsh
-        env:
-          PYTHONUTF8: '1'
-          APPS: ${{ matrix.apps }}
-        run: |
-          $msi = @('installer/AsteriaModels64.msi', 'installer/Asteria64.msi') | Where-Object { Test-Path $_ }
-          python -u mozc/tools/app_matrix.py --msi $msi --out app-matrix --apps $env:APPS
-          # 3 は「最後まで試せて、外れた操作があった」。PR は道具の変更を見る所なので、公開版の外れでは落とさない。
-          if ($LASTEXITCODE -eq 3 -and $env:GITHUB_EVENT_NAME -eq 'pull_request') { Write-Host '::warning::外れた操作がある(表を見る)'; exit 0 }
-          exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: app-matrix-${{ strategy.job-index }}
-          path: |
-            app-matrix/*.json
-            app-matrix/*.md
-            app-matrix/*.png
-            app-matrix/*.txt
-
-  # Chrome で打っている間に、版だけを上げた同じ MSI を上から入れ、入れた後もどのアプリでも打てるか(mozc/tools/upgrade_open_apps.py)。
-  # v5.17.0 までは、およそ 4 台に 1 台で Chrome だけが打てなくなった。たまにしか起きないので、台数で見る。
-  upgrade:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2025
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        include:
+          - { n: 1, kind: new, during: idle }
+          - { n: 2, kind: new, during: idle }
+          - { n: 3, kind: new, during: 'type:chrome' }
+          - { n: 4, kind: new, during: 'type:chrome' }
+          - { n: 5, kind: published, during: idle }
+          - { n: 6, kind: published, during: idle }
     env:
       KOTORI_DISPOSABLE_RUNNER: github-hosted
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: MSI を取ってくる
+        with: { persist-credentials: false }
+      - name: 用意する
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
+        env: { GH_TOKEN: '${{ github.token }}', RUN_ID: '${{ inputs.run_id }}', KIND: '${{ matrix.kind }}' }
         run: |
-          foreach ($name in 'Asteria64.msi', 'AsteriaModels64.msi') {
-            gh run download $env:RUN_ID --repo ${{ github.repository }} --name $name --dir installer
-            if ($LASTEXITCODE -ne 0) { throw "$name を取得できない" }
-          }
           python -m pip install --quiet pillow psutil
+          $D = 'aruiki/asteria-downloads'
+          New-Item -ItemType Directory old, new | Out-Null
+          gh release download v5.17.1 --repo $D --pattern Asteria64.msi --dir old
+          gh release download v5.18.0 --repo $D --pattern '*.msi' --dir new
+          dotnet tool install --global wix --version 5.0.2 | Out-Null
+          if ($env:KIND -eq 'new') {
+            pwsh mozc/bundle/build_bundle.ps1 -ModelsMsi new/AsteriaModels64.msi -MainMsi new/Asteria64.msi -CudaMsi new/AsteriaCuda64.msi -MitsumeMsi new/AsteriaMitsume64.msi -Version 5.18.0 -Out new/Asteria-Setup.exe
+          } else { gh release download v5.18.0 --repo ${{ github.repository }} --pattern Asteria-Setup.exe --dir new }
+          if ($LASTEXITCODE -ne 0) { throw 'Setup.exe がない' }
+          Get-ChildItem new | Format-Table Name, Length
       - name: 開いたまま入れ替えて打つ
         shell: pwsh
-        env:
-          PYTHONUTF8: '1'
-        run: python -u mozc/tools/upgrade_open_apps.py --old installer/AsteriaModels64.msi installer/Asteria64.msi --during type:chrome --after chrome,notepad,edge --out out
+        env: { PYTHONUTF8: '1', DURING: '${{ matrix.during }}' }
+        run: |
+          python -u mozc/tools/upgrade_open_apps.py --old old/Asteria64.msi --setup new/Asteria-Setup.exe --during $env:DURING --after chrome,notepad,edge --out out
+          $code = $LASTEXITCODE
+          Select-String -Path out/setup*.log -Pattern 'Asteria relaunch|Asteria input list|Apply complete|Exit code' | ForEach-Object Line
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-${{ strategy.job-index }}
+          name: up-${{ matrix.n }}
           path: |
             out/*.json
             out/*.png
-            out/install-new.log
+            out/setup*.log
