@@ -75,7 +75,7 @@ const TEN_TIMES: i32 = 1151;
 /// 固有名詞の品詞(Mozc の id.def)。人や土地の名前は試さない。
 const PROPER_NOUNS: std::ops::RangeInclusive<u16> = 1920..=1929;
 
-fn is_kanji(c: char) -> bool {
+pub(crate) fn is_kanji(c: char) -> bool {
     ('\u{4e00}'..='\u{9fff}').contains(&c) || c == '々'
 }
 
@@ -271,6 +271,18 @@ pub(crate) fn alternatives(dict: &Dictionary, word: &Word) -> Vec<Alternative> {
         text = &text[..last];
         reading = &reading[..shorter(reading)];
     }
+}
+
+/// 辞書が、人や土地や会社の名前としてだけ知っている語か(早紀・東急)。
+pub(crate) fn is_name(dict: &Dictionary, word: &Word) -> bool {
+    let Some(found) = dict.lookup(&word.reading) else {
+        return false;
+    };
+    let mut known = found
+        .entries()
+        .filter(|e| e.surface == word.text.as_str())
+        .peekable();
+    known.peek().is_some() && known.all(|e| PROPER_NOUNS.contains(&e.lid))
 }
 
 /// 読み `reading` の語のうち、送りがなが `text` と同じ別の表記。

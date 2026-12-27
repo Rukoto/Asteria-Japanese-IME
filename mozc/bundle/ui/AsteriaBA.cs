@@ -281,6 +281,7 @@ namespace Asteria.Setup
                 if (_planned == LaunchAction.Install || _planned == LaunchAction.Repair || _planned == LaunchAction.Modify)
                 {
                     _engine.Log(LogLevel.Standard, "Asteria input list: " + InputList.Ensure());
+                    _engine.Log(LogLevel.Standard, "Asteria relaunch: " + Relaunch.Start());
                 }
                 else if (_planned == LaunchAction.Uninstall)
                 {
