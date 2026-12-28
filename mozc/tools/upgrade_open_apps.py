@@ -7,6 +7,11 @@
   type:<アプリ>  そのアプリで打ち続ける
   switch        窓を行き来する(打たない)
 
+打てるかのほかに、候補の窓が出るかも見る。窓を出すプログラムを前に起動したアプリでは、v5.18.0 までの部品だと、更新の後に出なくなる。
+そうなるように、入れ替えの前に、どのアプリにも 1 回ずつ起動させておく。
+
+--setup <Asteria-Setup.exe> を付けると、MSI ではなくセットアップで入れる(隣に MSI があれば、受け取らずに使う)。
+
 --new を付けなければ、--old の最後の MSI の版だけを上げたものを入れる。アプリが読み込んでいるのは --old の部品なので、
 その版の部品が、自分の更新に耐えるかを見るときに使う。
 
@@ -130,6 +135,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--old", type=Path, nargs="+", required=True)
     ap.add_argument("--new", type=Path)
+    ap.add_argument("--setup", type=Path)
     ap.add_argument("--during", required=True)
     ap.add_argument("--after", required=True, help="入れ替えの後に試す順。どれも、入れ替えの前から開いておく")
     ap.add_argument("--out", type=Path, required=True)
@@ -139,7 +145,11 @@ def main():
     os.environ["ASTERIA_DISPOSABLE_WINDOWS"] = "1"
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    new = args.new.resolve() if args.new else raise_version(args.old[-1].resolve(), out)
+    if args.setup:
+        command = [str(args.setup.resolve()), "/passive", "/norestart", "/log", str(out / "setup.log")]
+    else:
+        new = args.new.resolve() if args.new else raise_version(args.old[-1].resolve(), out)
+        command = ["msiexec", "/i", str(new), "/qn", "/norestart", "/L*v", str(out / "install-new.log")]
     zero = time.monotonic()
     watch = Watch(lambda: zero)
     m.prepare([p.resolve() for p in args.old], out)
@@ -147,13 +157,15 @@ def main():
     apps = {}
     for i, name in enumerate(args.after.split(",")):
         apps[name] = m.APPS[name](desk, out, name, 60 * i)
+        m.stop_window()  # このアプリに起動させる
         apps[name].start()
         m.ime_ready(apps[name])
+        m.need(m.comes_back(apps[name], 15), f"入れ替えの前に、{name} で候補の窓が出ない")
     print("前の版で、どのアプリでも打てた", flush=True)
     watch.start()
 
     zero = time.monotonic()
-    install = subprocess.Popen(["msiexec", "/i", str(new), "/qn", "/norestart", "/L*v", str(out / "install-new.log")])
+    install = subprocess.Popen(command)
     kind, _, target = args.during.partition(":")
     actions = 0
     if kind == "type":
@@ -179,11 +191,16 @@ def main():
     time.sleep(2)
     m.shot(out / "after-install.png")
 
-    result = {"during": args.during, "install_seconds": took, "actions": actions, "apps": {}, "dialogs": close_dialogs(desk)}
+    result = {"during": args.during, "install_seconds": took, "actions": actions, "apps": {}, "dialogs": close_dialogs(desk), "windows": {}}
     for name, a in apps.items():
         result["apps"][name] = try_typing(a)
+        try:
+            a.focus()
+            result["windows"][name] = m.comes_back(a, 8)
+        except m.Failed as e:
+            result["windows"][name] = str(e)
         m.shot(out / f"after-{name}.png")
-        print(f"  {name}: {json.dumps(result['apps'][name], ensure_ascii=False)}", flush=True)
+        print(f"  {name}: {json.dumps(result['apps'][name], ensure_ascii=False)} 候補の窓: {result['windows'][name]}", flush=True)
     # 打てなかったアプリも、開き直せば打てるか。
     for name in [n for n, t in result["apps"].items() if not t[-1]["ok"]]:
         apps[name].close()
@@ -204,12 +221,14 @@ def main():
         print("   ", *e, flush=True)
     (out / "upgrade.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     bad = [n for n, t in result["apps"].items() if not t[-1]["ok"] and "(" not in n]
-    line = f"| {args.during} | {args.after} | {'打てない: ' + '、'.join(bad) if bad else 'どのアプリでも打てた'} |\n"
+    lost = [n for n, shown in result["windows"].items() if shown is not True]
+    line = (f"| {args.during} | {args.after} | {'打てない: ' + '、'.join(bad) if bad else 'どのアプリでも打てた'}。"
+            f"{'候補の窓が出ない: ' + '、'.join(lost) if lost else '候補の窓も出た'} |\n")
     print(line)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write("| 入れ替えの間 | 後で打った順 | 結果 |\n| --- | --- | --- |\n" + line)
-    return m.OUT_OF_ORDER if bad else 0
+    return m.OUT_OF_ORDER if bad or lost else 0
 
 
 if __name__ == "__main__":
