@@ -97,7 +97,10 @@ function Install-Set([string]$name) {
     $exe = Get-ChildItem $d.FullName -Filter '*.exe' | Select-Object -First 1
     $log = "$o\$name-$($d.Name).log"
     if ($exe) {
-      $p = Start-Process $exe.FullName -ArgumentList '/quiet', '/norestart', '/log', $log -Wait -PassThru
+      # -Wait は使わない。Setup.exe が入れ終わりに起動する変換エンジンと候補の窓まで、終わるのを待ってしまう(v5.18.1 から)。
+      $p = Start-Process $exe.FullName -ArgumentList '/quiet', '/norestart', '/log', $log -PassThru
+      $null = $p.Handle  # 先に取っておかないと、終了コードが読めない
+      $p.WaitForExit()
       $what = $exe.Name
     } else {
       $msi = Get-ChildItem $d.FullName -Filter '*.msi' | Select-Object -First 1

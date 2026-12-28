@@ -1,9 +1,10 @@
-# 現在の引き継ぎ(2026-12-29、公開版は v5.18.0、次は v5.18.1、その次が v5.19.0)
+# 現在の引き継ぎ(2026-12-29、公開版は v5.18.1、次は v5.19.0)
 
 **次にやること**:
-- **v5.18.0 の知らせを、全員に広げる。** 12/27 22:09 に公開し([記録](verification/release-v5180-20261227.md))、22:47 に 10 台に 1 台で知らせ始めた(利用者の了承ずみ)。
-  12/28 の 23 時を過ぎても不具合の報告がなければ、`python -X utf8 mozc/tools/sign_update.py make v5.18.0 --percent 100 --msi <確かめた Asteria64.msi> --out notice.txt` で
-  作り直して `publish` する。広げる前に利用者に聞く。報告があれば `sign_update.py stop`。確かめた MSI は `D:\Asteria\builds\check-v5180\release\v5.18.0\`。
+- **v5.18.1 の知らせを始める。** 12/29 02:21 に公開した([記録](verification/release-v5181-20261229.md))。いま置いてあるのは v5.18.0 の知らせ(12/27 22:47 から 10 台に 1 台)。
+  この知らせの「ダウンロード」は v5.18.0 の Setup.exe を受け取るので、置き換えるまで、知らせを見た人は 1 つ前の版を入れることになる。
+  始める前と、全員に広げる前に、利用者に聞く。`python -X utf8 mozc/tools/sign_update.py make v5.18.1 --percent <割合> --msi <確かめた Asteria64.msi> --out notice.txt` で
+  作って `publish` する。不具合の報告があれば `sign_update.py stop`。
   #371 と #394 には、直したことを返事した。
   **`update.txt` は二度と置かない。** v5.13.0〜v5.15.0 の更新役が読んで、画面なしに入れてしまう。
 - [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)の続き。なぜ疑われたかは
@@ -21,7 +22,8 @@
 作り直す。12/24 までにこの道具で保存した版には、製品の名前の辞書が入っていない)→ 最後の MSI でアプリの表(「App matrix」。Chrome で打っている間の更新も、同じ実行の中で 16 台で試す)→
 Sandbox で前の版からの更新 → 公開の文は、その版で変わったことだけを書き、前の版の節は `docs/CHANGELOG.md` へ移す(#389)。
 
-**v5.18.1(公開の準備中)**: 下の 1 つだけを v5.18.0 に足す(利用者の判断、12/29)。確かめた結果は [release-v5181](verification/release-v5181-20261229.md)。
+**v5.18.1(2026-12-29)**: CI で作った MSI は 5.18.6685.100。下の 1 つだけを v5.18.0 に足した(利用者の判断、12/29)。確かめた結果は
+[release-v5181](verification/release-v5181-20261229.md)。利用者の PC にはまだ入れていない。
 - **更新の後に、開いていたアプリで候補の窓が出なくなるのを直す**(REQ-10-7、[ADR 0112](adr/0112-bring-back-candidate-window.md)、
   [確かめた記録](verification/candidate-window-restart-20261227.md))。元の Mozc の `src/renderer/renderer_client.cc` は、窓のプログラムを自分で 1 回起動したアプリでも、
   起動に 1 回失敗したアプリでも、二度と起動しなかった。今は 0.5〜5 秒おきに試し直す。セットアップ(`mozc/bundle/ui/Relaunch.cs`)も、入れ終わったら窓とエンジンを起動する。
