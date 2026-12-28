@@ -1028,6 +1028,60 @@ def killed_while_starting(a):
             return want
 
 
+def opens_list(a, seconds=1.5):
+    """打って Space を 2 回押し、候補の窓が出るか。窓を出すプログラム(mozc_renderer.exe)が起動するところから見る。"""
+    a.clear()
+    a.ime(True)
+    a.d.type("nihonngo")
+    a.d.press("space", gap=0.4)
+    a.d.press("space", gap=0.1)
+    found = wait(a.d.candidates, seconds)
+    a.clear()
+    return bool(found)
+
+
+def stop_window():
+    subprocess.run(["taskkill", "/F", "/IM", "mozc_renderer.exe"], capture_output=True)
+    time.sleep(0.5)
+
+
+def comes_back(a, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if opens_list(a):
+            return True
+    return False
+
+
+def window_restart(a):
+    """候補の窓を出すプログラムが止まっても(新しい版を入れると起きる)、アプリを開き直さずに、10 秒以内にまた窓が出る"""
+    need(opens_list(a, 8), "はじめから候補の窓が出ない")
+    for n in range(2):  # 1 回目に起動し直すのがこのアプリなので、2 回目は、自分で起動したものが止まったときになる
+        stop_window()
+        need(comes_back(a, 10), f"{n + 1} 回目に止めた後、候補の窓が、もう出ない")
+    return convert(a)
+
+
+def window_replaced(a):
+    """候補の窓を出すプログラムが入れ替えの途中で、起動できない間に打っても、済めば、アプリを開き直さずにまた窓が出る"""
+    need(opens_list(a, 8), "はじめから候補の窓が出ない")
+    program = next(p for p in (Path(r"C:\Program Files (x86)\Asteria\mozc_renderer.exe"), Path(r"C:\Program Files\Asteria\mozc_renderer.exe")) if p.exists())
+    away = program.with_suffix(".away")
+    stop_window()
+    program.rename(away)
+    try:
+        for _ in range(2):
+            opens_list(a)
+    finally:
+        away.rename(program)
+    dialogs = error_dialogs(a.d)
+    subprocess.run(["taskkill", "/F", "/IM", "mozc_tool.exe"], capture_output=True)
+    a.focus()
+    need(comes_back(a, 15), f"候補の窓が、もう出ない {dialogs}")
+    need(not dialogs, f"エラーの窓が出た: {dialogs}")
+    return convert(a)
+
+
 # 最後まで試せたが、外れた操作があったときの終了コード(道具が途中で止まったときの 1 と分ける)。
 OUT_OF_ORDER = 3
 CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, off_at_once, switched_off_at_once,
@@ -1035,7 +1089,7 @@ CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, 
          backspace, cancel, pick_with_keys, pick_with_mouse, leave_and_return, click_while_typing, latin_and_back,
          toggle_key, reconvert, reconvert_cancel, reconvert_sentence, long_sentence, space_through_sentence, katakana_key, tab_prediction,
          mistake_notice, mistake_tab, mistake_left, click_back, mode_per_app]
-LAST = [server_restart, fixed_from_start, killed_while_starting]  # 変換サーバーを止めるので、最後に試す
+LAST = [window_restart, window_replaced, server_restart, fixed_from_start, killed_while_starting]  # 変換サーバーや候補の窓を止めるので、最後に試す
 APPS = dict(notepad=Notepad, edit=Host, richedit=Host, wpf=Wpf, edge=Edge, edge_editable=EdgeEditable, chrome=Chrome,
             firefox=Firefox, vscode=VSCode, console=Console)
 

@@ -37302,6 +37302,147 @@ index 7d735374e..3ea759cbe 100644
    //////////////////////////////////////////////////////////////
    //
    // Cloud (300-319)
+diff --git a/src/renderer/renderer_client.cc b/src/renderer/renderer_client.cc
+index 74c4eba93..098823b0a 100644
+--- a/src/renderer/renderer_client.cc
++++ b/src/renderer/renderer_client.cc
+@@ -29,6 +29,7 @@
+ 
+ #include "renderer/renderer_client.h"
+ 
++#include <algorithm>
+ #include <atomic>
+ #include <climits>
+ #include <cstddef>
+@@ -71,8 +72,21 @@ namespace {
+ constexpr absl::Duration kIpcTimeout = absl::Milliseconds(100);
+ constexpr absl::Duration kRendererWaitTimeout = absl::Seconds(30);
+ constexpr absl::Duration kRendererWaitSleepTime = absl::Seconds(10);
+-constexpr size_t kMaxErrorTimes = 5;
+-constexpr absl::Duration kRetryIntervalTime = absl::Seconds(30);
++// Asteria: 窓を出すプログラムを起動できなかったら、間を空けて何度でも試す(元の Mozc は、起動に 1 回失敗するか、動いていたものが
++// 止められると、そのアプリでは二度と起動しなかった)。新しい版を入れている間は、どちらも起きる。間は、失敗が続くほど延ばす。
++constexpr absl::Duration kMinRetryInterval = absl::Milliseconds(500);
++constexpr absl::Duration kMaxRetryInterval = absl::Seconds(5);
++// 続けてこの回数だけ起動できなければ(およそ 20 秒)、エラーの窓で 1 回だけ伝える。入れ替えの間の失敗では出さない。
++constexpr size_t kErrorTimesToTell = 8;
++
++absl::Duration RetryInterval(size_t error_times) {
++  absl::Duration interval = kMinRetryInterval;
++  for (size_t i = 1; i < error_times && interval < kMaxRetryInterval; ++i) {
++    interval *= 2;
++  }
++  return std::min(interval, kMaxRetryInterval);
++}
++
+ constexpr char kServiceName[] = "renderer";
+ 
+ inline void CallCommand(IPCClientInterface* client,
+@@ -113,13 +127,12 @@ class RendererLauncher : public RendererLauncherInterface {
+       absl::string_view name, absl::string_view path,
+       bool disable_renderer_path_check,
+       IPCClientFactoryInterface* ipc_client_factory_interface) override {
+-    if (Status() == RendererStatus::RENDERER_LAUNCHING ||
+-        Status() == RendererStatus::RENDERER_READY ||
+-        Status() == RendererStatus::RENDERER_TIMEOUT) {
+-      // Renderer is already launching.
+-      // The renderer is still up and running when in the pending command state.
++    // Asteria: 呼ばれるのは、つながらないときだけ。前に動いていても(READY)、いまは止まっているので、起動し直す。まだ動いていれば、
++    // 後から起動したほうがすぐに終わる。
++    if (Status() == RendererStatus::RENDERER_LAUNCHING) {
+       return;
+     }
++    last_launch_time_ = Clock::GetAbslTime();
+     SetStatus(RendererStatus::RENDERER_LAUNCHING);
+     name_ = name;
+     path_ = path;
+@@ -170,15 +183,9 @@ class RendererLauncher : public RendererLauncherInterface {
+         return false;
+       case RendererStatus::RENDERER_TIMEOUT:
+       case RendererStatus::RENDERER_TERMINATED:
+-        if (error_times_ <= kMaxErrorTimes &&
+-            Clock::GetAbslTime() - last_launch_time_ >= kRetryIntervalTime) {
+-          return true;
+-        }
+-        MOZC_VLOG(1) << "never re-launch renderer";
+-        return false;
+       case RendererStatus::RENDERER_FATAL:
+-        MOZC_VLOG(1) << "never re-launch renderer";
+-        return false;
++        return Clock::GetAbslTime() - last_launch_time_ >=
++               RetryInterval(error_times_);
+       default:
+         LOG(ERROR) << "Unknown status";
+         return false;
+@@ -192,9 +199,8 @@ class RendererLauncher : public RendererLauncherInterface {
+     // ignore NOOP|SHUTDOWN
+     if (command.type() == commands::RendererCommand::UPDATE) {
+       absl::MutexLock l(mu_);
+-      if (!pending_command_.has_value()) {
+-        pending_command_ = command;
+-      }
++      // Asteria: 起動を待つ間に打ち進めていれば、いちばん新しいものを出す(古いものだと、決めた後の窓が出たまま残る)。
++      pending_command_ = command;
+     }
+   }
+ 
+@@ -223,8 +229,6 @@ class RendererLauncher : public RendererLauncherInterface {
+   }
+ 
+   void ThreadMain() {
+-    last_launch_time_ = Clock::GetAbslTime();
+-
+     NamedEventListener listener(name_.c_str());
+     const bool listener_is_available = listener.IsAvailable();
+ 
+@@ -255,7 +259,11 @@ class RendererLauncher : public RendererLauncherInterface {
+ 
+     if (!result) {
+       LOG(ERROR) << "Can't start process";
++      ++error_times_;
+       SetStatus(RendererStatus::RENDERER_FATAL);
++      if (error_times_ == kErrorTimesToTell) {
++        OnFatal(RendererLauncherInterface::RENDERER_FATAL);
++      }
+       return;
+     }
+ 
+@@ -265,8 +273,8 @@ class RendererLauncher : public RendererLauncherInterface {
+         case NamedEventListener::TIMEOUT:
+           LOG(ERROR) << "seems that mozc_renderer is not ready within "
+                      << kRendererWaitTimeout << " msec";
+-          SetStatus(RendererStatus::RENDERER_TIMEOUT);
+           ++error_times_;
++          SetStatus(RendererStatus::RENDERER_TIMEOUT);
+           break;
+         case NamedEventListener::EVENT_SIGNALED:
+           MOZC_VLOG(1) << "mozc_renderer is launched successfully within "
+@@ -276,13 +284,13 @@ class RendererLauncher : public RendererLauncherInterface {
+           break;
+         case NamedEventListener::PROCESS_SIGNALED:
+           LOG(ERROR) << "Mozc renderer is terminated";
+-          SetStatus(RendererStatus::RENDERER_TERMINATED);
+           ++error_times_;
++          SetStatus(RendererStatus::RENDERER_TERMINATED);
+           break;
+         default:
+           LOG(ERROR) << "Unknown status";
+-          SetStatus(RendererStatus::RENDERER_FATAL);
+           ++error_times_;
++          SetStatus(RendererStatus::RENDERER_FATAL);
+       }
+     } else {
+       LOG(ERROR) << "cannot make NamedEventListener ";
+@@ -291,7 +299,8 @@ class RendererLauncher : public RendererLauncherInterface {
+       error_times_ = 0;
+     }
+ 
+-    if (Status() == RendererStatus::RENDERER_FATAL) {
++    if (Status() == RendererStatus::RENDERER_FATAL &&
++        error_times_ == kErrorTimesToTell) {
+       OnFatal(RendererLauncherInterface::RENDERER_FATAL);
+     }
+   }
 diff --git a/src/renderer/renderer_style.textproto b/src/renderer/renderer_style.textproto
 index 2827ae60e..95e46fb45 100644
 --- a/src/renderer/renderer_style.textproto
@@ -65620,7 +65761,7 @@ index 08373c4cb..92d0691a1 100644
      result = profiles->AddLanguageProfile(
          TsfProfile::GetTextServiceGuid(), TsfProfile::GetLangId(),
 diff --git a/src/win32/custom_action/custom_action.cc b/src/win32/custom_action/custom_action.cc
-index 7dc47c2f6..e1e850e56 100644
+index 7dc47c2f6..94303c726 100644
 --- a/src/win32/custom_action/custom_action.cc
 +++ b/src/win32/custom_action/custom_action.cc
 @@ -33,6 +33,7 @@
@@ -65885,7 +66026,7 @@ index 7dc47c2f6..e1e850e56 100644
    result = mozc::win32::TsfRegistrar::RegisterCOMServer(
        tip32_path.c_str(), tip32_path.length(),
        mozc::win32::COMServerBitness::k32bit);
-@@ -525,6 +715,252 @@ UINT __stdcall UnregisterTIP(MSIHANDLE msi_handle) {
+@@ -525,6 +715,257 @@ UINT __stdcall UnregisterTIP(MSIHANDLE msi_handle) {
    return ERROR_SUCCESS;
  }
  
@@ -66122,8 +66263,9 @@ index 7dc47c2f6..e1e850e56 100644
 +  return ERROR_SUCCESS;
 +}
 +
-+// Kotori: 導入・更新の後に、利用者の権限で変換エンジンを起動しておく(docs/adr/0072)。
-+// 更新の途中で止めたエンジンを、開いたままのアプリが次に打ったときに待たせないため。
++// Kotori: 導入・更新の後に、利用者の権限で変換エンジンと候補の窓を起動しておく(docs/adr/0072)。
++// 更新の途中で止めたエンジンを、開いたままのアプリが次に打ったときに待たせないため。候補の窓は、v5.18.0 までの部品を
++// 読み込んだまま開いているアプリからは、起動し直せないことがある。
 +// 画面つきの導入(InstallUISequence)でだけ動く。[Return='ignore']
 +UINT __stdcall StartServer(MSIHANDLE msi_handle) {
 +  DEBUG_BREAK_FOR_DEBUGGER();
@@ -66132,6 +66274,10 @@ index 7dc47c2f6..e1e850e56 100644
 +  std::unique_ptr<mozc::client::ClientInterface> server_client(
 +      mozc::client::ClientFactory::NewClient());
 +  server_client->EnsureConnection();
++  std::unique_ptr<mozc::renderer::RendererClient> renderer_client =
++      mozc::renderer::RendererClient::Create();
++  renderer_client->set_suppress_error_dialog(true);
++  renderer_client->Activate();
 +  return ERROR_SUCCESS;
 +}
 +
