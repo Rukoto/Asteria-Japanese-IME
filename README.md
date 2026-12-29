@@ -26,7 +26,7 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose">不具合・誤変換の報告</a>
   &nbsp;·&nbsp;
-  <a href="#応援する">応援する</a>
+  <a href="https://stemstudio.dev/asteria/support?from=readme">応援する</a>
 </p>
 
 <br>
@@ -223,17 +223,7 @@ AI も辞書も PC の中にあります。変換にインターネットは使�
 
 ## 応援する
 
-Asteriaの開発には、AIであるClaudeのProプラン（月額20ドル）を利用しています。皆さまからいただいたご支援は、主にその利用料に充てさせていただきます。
-
-現時点では、開発者個人でMaxプランを契約できるほどの資金的な余裕はありません。
-
-それでも、できる限り開発を継続し、Asteriaをより良いものにしていきたいと考えています。
-
-ご支援いただけると、開発を続ける大きな励みになります。
-
-**[Claude の利用料を支援する](https://buy.stripe.com/cNi14m7jRdq005f0781ZS08)**
-
-[不具合や誤変換の報告](https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose) も、大きな助けになります。
+Asteria は 1 人で作っています。よければ、[開発を応援するページ](https://stemstudio.dev/asteria/support?from=readme) をご覧ください。応援してもしなくても、使える機能は同じです。
 
 <br>
 
