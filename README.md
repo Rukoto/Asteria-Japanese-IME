@@ -18,14 +18,15 @@
 </p>
 
 <p align="center">
-  <a href="https://aruiki.github.io/kanai/asteria-pv-2026-12.mp4">
-    <img src="docs/images/pv-preview.gif" alt="入力欄にローマ字を打ち、Space を押すと「昨日の会議で決まったことをメールで送ります」に変換され、候補の窓が出る。「ローマ字で打つだけ。漢字は、AI が選ぶ。」" width="100%">
+  <a href="https://aruiki.github.io/kanai/asteria-pv-evidence-2026-12.mp4">
+    <img src="docs/images/pv-preview.gif" alt="「古い物置には虫の巣がたくさんある。」に続けて kumogaooi と打って Space を押すと、ほかの 10 の IME は「雲が多い。」、Asteria は「蜘蛛が多い。」になる。続いて、1 文字打ち忘れた kouhaasakaraisogashii を「今日は朝から忙しい。」に直す例" width="100%">
   </a>
 </p>
 
 <p align="center"><sub>
-  <a href="https://aruiki.github.io/kanai/asteria-pv-2026-12.mp4">▶ 紹介動画（42 秒・音あり）</a>　|　
-  <a href="https://aruiki.github.io/kanai/asteria-v3-promo.mp4?v=20261111">▶ 実際の画面の録画（Word で 107 文字を Space 1 回で変換）</a>
+  <a href="https://aruiki.github.io/kanai/asteria-pv-evidence-2026-12.mp4">▶ 紹介動画（27 秒・音あり）</a>　|　
+  <a href="https://aruiki.github.io/kanai/asteria-v3-promo.mp4?v=20261111">▶ 実際の画面の録画（Word で 107 文字を Space 1 回で変換）</a><br>
+  動画の例文は、11 の IME のうち Asteria だけが正解した問題から選びました。正解率は<a href="#11-の-ime-で比べた精度">下の測定</a>の数字です。
 </sub></p>
 
 <h3 align="center">
@@ -69,8 +70,11 @@ Asteria は、LLM が前の文まで読んでから最初の候補を決めま�
 IME の精度を測る公開の問題集「<a href="https://github.com/Capitata-dev/ime-benchmark-system">IME Benchmark system</a>」の、日本語の文 1099問での結果です。
 右にあるほどふつうの文に、上にあるほど名前・専門用語・数字の多い文に強い IME です。Asteria は、ふつうの文で **98.8%**、名前・専門用語・数字の多い文で **98.0%** でした。
 
+前の文で決まる文や、打ち間違いのある文なども合わせた 2298問全体では、Asteria は **95.2%** でした。ほかの IME でいちばん高いのは、TEKITO の 83.8%（英語混じり用のモードでは 84.6%）です。
+
 <sub>Space で最初に出た変換が正しかった割合。目盛りは 0% から始まっていません。Asteria 5.18.1 は、開発者が GPU（RTX 3060）のある PC で 2026年12月29日に測定。GPU のない PC では、この問題集で測っていません。
 正誤の判定を待っている出力は、不正解として数えています。ほかの IME の数字は、問題集の公開結果（Capitata、CC BY 4.0）から。英単語が混じる文は含みません（打ち方によって 1位か 2位）。
+2298問のうち 200問（AJIMEE-Bench）は、以前から Asteria の調整に使っています。除いても 95.3% です。
 ほかの IME は 2026年12月12日〜22日に測られた版で、その後に新しい版が出ているものもあります：TEKITO 1.2.0、shunti IME 0.8.5、Meltype 1.8.0、Sweet IME 2.2.0、Microsoft IME 10.0.26100.9818、Copilot Keyboard 1.0.0.11040、Beki IME 0.81.0.1384、Google 日本語入力 3.35.6350.0、Mozkey 1.4.0、Mozc 3.34.6345.100。<a href="docs/verification/ime-benchmark-system-20261229.md">測り方と全結果</a></sub>
 
 ## 前の文で決まる同音語に強い
