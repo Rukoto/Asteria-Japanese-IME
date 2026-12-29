@@ -36702,10 +36702,10 @@ index 1c4726b0c..5ed423d7c 100644
 +)
 diff --git a/src/gui/tool/kotori_support_reminder.cc b/src/gui/tool/kotori_support_reminder.cc
 new file mode 100644
-index 000000000..4508ba8fc
+index 000000000..38d392b65
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.cc
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,323 @@
 +// Asteria: 使い方のふりかえりと、応援のお願い(kotori_support_reminder.h)。
 +#include "gui/tool/kotori_support_reminder.h"
 +
@@ -36785,9 +36785,11 @@ index 000000000..4508ba8fc
 +             usage.conversions >= kSupportStarConversions) {
 +    ask = SupportAsk::kStar;
 +  }
-+  const bool asked_before = settings_.contains("asked_conversions");
-+  if (ask == SupportAsk::kNone ||
-+      (asked_before && RecentConversions(usage) < kSupportRecentConversions)) {
++  // 前に頼んでから、ほとんど使っていない人には頼まない。学習したことを消すと、回数は数え直しになる。
++  const qint64 asked = settings_.value("asked_conversions", 0).toLongLong();
++  const bool rarely_used = usage.conversions >= asked && asked > 0 &&
++                           usage.conversions - asked < kSupportRecentConversions;
++  if (ask == SupportAsk::kNone || rarely_used) {
 +    Defer(now + kSupportRecheck);
 +    return SupportAsk::kNone;
 +  }
@@ -36803,34 +36805,15 @@ index 000000000..4508ba8fc
 +                                  qint64 now, const SupportUsage &usage) {
 +  if (action == SupportAction::kShare) return true;  // 窓はそのまま残る。
 +  settings_.setValue("asked_conversions", usage.conversions);
-+  if (action == SupportAction::kStar) settings_.setValue("starred", true);
 +  if (action == SupportAction::kStop) settings_.setValue("disabled", true);
++  if (ask == SupportAsk::kStar) settings_.setValue("star_asked", true);
++  if (action == SupportAction::kSupport) return Defer(now + kSupportAfterOpened);
 +  if (ask == SupportAsk::kStar) {
-+    settings_.setValue("star_asked", true);
 +    // 次は開発の応援。使い始めて 14 日になるまで待ち、続けては出さない。
 +    const qint64 first = settings_.value("first_use_utc", now).toLongLong();
 +    return Defer(std::max(first + kSupportMoneyDelay, now + 7 * kSupportDay));
 +  }
-+  switch (action) {
-+    case SupportAction::kSupport:
-+      return Defer(now + kSupportAfterOpened);
-+    case SupportAction::kSupported:
-+      return Defer(now + kSupportAfterSupported);
-+    default:
-+      return Defer(now + kSupportInterval);
-+  }
-+}
-+
-+qint64 SupportReminderState::RecentConversions(const SupportUsage &usage) {
-+  const qint64 asked = settings_.value("asked_conversions", 0).toLongLong();
-+  if (asked <= 0) return 0;
-+  // 学習したことを消すと、数え直しになる。
-+  return usage.conversions >= asked ? usage.conversions - asked
-+                                    : usage.conversions;
-+}
-+
-+bool SupportReminderState::Starred() {
-+  return settings_.value("starred", false).toBool();
++  return Defer(now + kSupportInterval);
 +}
 +
 +QUrl SupportActionUrl(SupportAction action, const SupportUsage &usage) {
@@ -37011,9 +36994,7 @@ index 000000000..4508ba8fc
 +    if (!state.MarkShown(now)) return app.quit();
 +    waiting.stop();
 +    window = std::make_unique<mozc::gui::SupportWindow>(
-+        mozc::gui::MakeSupportContent(ask, usage, state.RecentConversions(usage),
-+                                      state.Starred()),
-+        [&, ask, usage](SupportAction action) {
++        ask, usage, [&, ask, usage](SupportAction action) {
 +          const QUrl url = mozc::gui::SupportActionUrl(action, usage);
 +          if (!url.isEmpty() && !QDesktopServices::openUrl(url)) return;
 +          state.Answer(ask, action, QDateTime::currentSecsSinceEpoch(), usage);
@@ -37050,13 +37031,13 @@ index 000000000..4508ba8fc
 +}
 diff --git a/src/gui/tool/kotori_support_reminder.h b/src/gui/tool/kotori_support_reminder.h
 new file mode 100644
-index 000000000..090a4566d
+index 000000000..108e81a26
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.h
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,81 @@
 +// Asteria: 使い方のふりかえりと、応援のお願い(docs/adr/0113)。
 +//
-+// 使った人の数字(変換した回数など)を画面の隅の窓で見せ、その中で応援を頼む。Windows の通知は使わない。
++// 使った人の数字(変換した回数など)と応援のボタンを、画面の隅の窓に出す。Windows の通知は使わない。
 +// 音がなく数秒で消えるので気づきにくく、Windows で通知を切っている人には届かない。
 +//
 +// - 使い始めて 3 日後に 1 回だけ、GitHub の Star を頼む。
@@ -37078,9 +37059,8 @@ index 000000000..090a4566d
 +inline constexpr qint64 kSupportStarDelay = 3 * kSupportDay;
 +inline constexpr qint64 kSupportMoneyDelay = 14 * kSupportDay;
 +inline constexpr qint64 kSupportInterval = 30 * kSupportDay;
-+// 応援のページを開いた人と、「もう応援しました」を押した人には、しばらく頼まない。
-+inline constexpr qint64 kSupportAfterOpened = 90 * kSupportDay;
-+inline constexpr qint64 kSupportAfterSupported = 365 * kSupportDay;
++// 応援のページを開いた人には、半年頼まない。応援したかどうかは、アプリからは分からない。
++inline constexpr qint64 kSupportAfterOpened = 180 * kSupportDay;
 +// 答えないまま電源を切ったら、次の日にまた出す。まだあまり使っていなければ、3 日後に見直す。
 +inline constexpr qint64 kSupportUnanswered = kSupportDay;
 +inline constexpr qint64 kSupportRecheck = 3 * kSupportDay;
@@ -37090,7 +37070,7 @@ index 000000000..090a4566d
 +inline constexpr qint64 kSupportRecentConversions = 100;
 +
 +enum class SupportAsk { kNone, kStar, kMoney };
-+enum class SupportAction { kLater, kStar, kShare, kSupport, kSupported, kStop };
++enum class SupportAction { kLater, kStar, kShare, kSupport, kStop };
 +
 +// 変換サーバーが書く使い方の数字(session/kotori_usage_stats の累計)。
 +struct SupportUsage {
@@ -37115,10 +37095,6 @@ index 000000000..090a4566d
 +  // 窓のボタンが押された。
 +  bool Answer(SupportAsk ask, SupportAction action, qint64 now,
 +              const SupportUsage &usage);
-+  // 前に頼んでから変換した回数。初めてなら 0。
-+  qint64 RecentConversions(const SupportUsage &usage);
-+  // Star のページを開いたことがあるか。
-+  bool Starred();
 +
 + private:
 +  bool Defer(qint64 until);
@@ -37142,15 +37118,16 @@ index 000000000..090a4566d
 +#endif  // MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
 diff --git a/src/gui/tool/kotori_support_reminder_test.cc b/src/gui/tool/kotori_support_reminder_test.cc
 new file mode 100644
-index 000000000..31ce5b30a
+index 000000000..c68a6d1e1
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder_test.cc
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,275 @@
 +// Asteria: 応援のお願いを、いつ、誰に、どんな文で出すか(docs/adr/0113)。
 +#include "gui/tool/kotori_support_reminder.h"
 +
 +#include <QApplication>
 +#include <QFile>
++#include <QFrame>
 +#include <QLabel>
 +#include <QPixmap>
 +#include <QPushButton>
@@ -37205,7 +37182,6 @@ index 000000000..31ce5b30a
 +  // 3 日目に 1,000 回を超えていても、まずは Star だけ。
 +  ASSERT_EQ(state.Due(third, Used(3000)), SupportAsk::kStar);
 +  ASSERT_TRUE(state.Answer(SupportAsk::kStar, SupportAction::kStar, third, Used(3000)));
-+  EXPECT_TRUE(state.Starred());
 +  EXPECT_EQ(state.Due(kStart + 14 * kSupportDay - 1, Used(9000)), SupportAsk::kNone);
 +  EXPECT_EQ(state.Due(kStart + 14 * kSupportDay, Used(9000)), SupportAsk::kMoney);
 +}
@@ -37216,8 +37192,7 @@ index 000000000..31ce5b30a
 +    int days;
 +  } cases[] = {{SupportAction::kLater, 30},
 +               {SupportAction::kStar, 30},
-+               {SupportAction::kSupport, 90},
-+               {SupportAction::kSupported, 365}};
++               {SupportAction::kSupport, 180}};
 +  for (const auto &c : cases) {
 +    QFile::remove(Path());
 +    WriteOldFile(kStart);
@@ -37231,8 +37206,18 @@ index 000000000..31ce5b30a
 +    SupportReminderState state(Path());
 +    EXPECT_EQ(state.Due(kStart + c.days * kSupportDay - 1, Used(9000)), SupportAsk::kNone) << c.days;
 +    EXPECT_EQ(state.Due(kStart + c.days * kSupportDay, Used(9000)), SupportAsk::kMoney) << c.days;
-+    EXPECT_EQ(state.RecentConversions(Used(9000)), 4000);
 +  }
++}
++
++// 最初の窓で開発の応援まで進んだ人にも、半年頼まない。
++TEST_F(SupportReminderTest, SupportFromTheFirstWindow) {
++  SupportReminderState state(Path());
++  state.Due(kStart, Used(0));
++  const qint64 third = kStart + 3 * kSupportDay;
++  ASSERT_EQ(state.Due(third, Used(3000)), SupportAsk::kStar);
++  ASSERT_TRUE(state.Answer(SupportAsk::kStar, SupportAction::kSupport, third, Used(3000)));
++  EXPECT_EQ(state.Due(third + 180 * kSupportDay - 1, Used(9000)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(third + 180 * kSupportDay, Used(9000)), SupportAsk::kMoney);
 +}
 +
 +// 前の版から使っている人は、使い始めた日が分からないので、変換した回数で決める。前に決めた日までは出さない。
@@ -37268,7 +37253,6 @@ index 000000000..31ce5b30a
 +  SupportReminderState state(Path());
 +  state.Due(kStart, Used(50000));
 +  ASSERT_TRUE(state.Answer(SupportAsk::kMoney, SupportAction::kLater, kStart, Used(50000)));
-+  EXPECT_EQ(state.RecentConversions(Used(1200)), 1200);
 +  EXPECT_EQ(state.Due(kStart + 30 * kSupportDay, Used(1200)), SupportAsk::kMoney);
 +}
 +
@@ -37313,7 +37297,6 @@ index 000000000..31ce5b30a
 +  EXPECT_TRUE(HandleOldSupportToast(state, "github", kStart, Used(1), open));
 +  ASSERT_EQ(opened.size(), 1);
 +  EXPECT_EQ(opened[0], QStringLiteral("https://github.com/aruiki/Asteria-Japanese-IME"));
-+  EXPECT_TRUE(state.Starred());
 +}
 +
 +TEST(SupportUsageTest, ReadsTotalsAndIgnoresTheRest) {
@@ -37335,36 +37318,20 @@ index 000000000..31ce5b30a
 +  EXPECT_EQ(SupportActionUrl(SupportAction::kShare, usage).toString(),
 +            QString::fromUtf8("https://x.com/intent/post?text=Asteria日本語入力で、これまでに 15,298 回変換しました。"
 +                              "&url=https://stemstudio.dev/asteria"));
-+  for (const SupportAction action : {SupportAction::kLater, SupportAction::kSupported, SupportAction::kStop}) {
++  for (const SupportAction action : {SupportAction::kLater, SupportAction::kStop}) {
 +    EXPECT_TRUE(SupportActionUrl(action, usage).isEmpty());
 +  }
 +}
 +
-+TEST(SupportContentTest, MoneyIsMentionedOnlyWhenAskingForIt) {
-+  const SupportUsage usage = {.conversions = 15298, .first_kept = 14951, .wait_count = 16144, .wait_ms = 1148507};
-+  const SupportContent money = MakeSupportContent(SupportAsk::kMoney, usage, 0, false);
-+  EXPECT_EQ(money.number, QStringLiteral("15,298"));
-+  ASSERT_EQ(money.tiles.size(), 2);
-+  EXPECT_EQ(money.tiles[0].value, QStringLiteral("97%"));  // 97.7% を切り上げない
-+  EXPECT_EQ(money.tiles[1].value, QString::fromUtf8("平均 0.07 秒"));
-+  EXPECT_EQ(money.note, QString::fromUtf8("応援してもしなくても、使える機能は同じです。"));
-+  EXPECT_EQ(money.buttons[0].action, SupportAction::kSupport);
-+  EXPECT_EQ(money.buttons.size(), 3);
-+  // Star を付けた人には、もう頼まない。
-+  EXPECT_EQ(MakeSupportContent(SupportAsk::kMoney, usage, 0, true).buttons.size(), 2);
-+
-+  const SupportContent star = MakeSupportContent(SupportAsk::kStar, usage, 0, false);
-+  EXPECT_TRUE(star.note.isEmpty());
-+  EXPECT_EQ(star.buttons[0].action, SupportAction::kStar);
-+  // どちらの窓にも、断るボタンが必ずある。
-+  for (const SupportContent &content : {money, star}) {
-+    std::vector<SupportAction> links;
-+    for (const auto &link : content.links) links.push_back(link.action);
-+    EXPECT_EQ(std::count(links.begin(), links.end(), SupportAction::kLater), 1);
-+    EXPECT_EQ(std::count(links.begin(), links.end(), SupportAction::kStop), 1);
-+  }
-+  EXPECT_TRUE(MakeSupportContent(SupportAsk::kMoney, usage, 3120, false)
-+                  .caption.contains(QString::fromUtf8("前のふりかえりから 3,120 回")));
++TEST(SupportNumbersTest, ThreeNumbersWithoutExaggeration) {
++  const auto numbers = SupportNumbers(
++      {.conversions = 15298, .first_kept = 14951, .wait_count = 16144, .wait_ms = 1148507});
++  EXPECT_EQ(numbers[0].value + numbers[0].unit, QString::fromUtf8("15,298回"));
++  EXPECT_EQ(numbers[1].value + numbers[1].unit, QStringLiteral("97%"));  // 97.7% を切り上げない
++  EXPECT_EQ(numbers[2].value + numbers[2].unit, QString::fromUtf8("0.07秒"));
++  EXPECT_EQ(SupportNumbers(Used(999999))[0].value, QStringLiteral("999,999"));
++  EXPECT_EQ(SupportNumbers(Used(1234567))[0].value + SupportNumbers(Used(1234567))[0].unit, QString::fromUtf8("123万回"));
++  EXPECT_EQ(SupportNumbers({})[1].value, QString::fromUtf8("—"));
 +}
 +
 +class SupportWindowTest : public testing::Test {
@@ -37381,17 +37348,14 @@ index 000000000..31ce5b30a
 +
 +TEST_F(SupportWindowTest, EveryButtonAnswersAndFocusIsNotTaken) {
 +  std::vector<SupportAction> pressed;
-+  SupportWindow window(
-+      MakeSupportContent(SupportAsk::kMoney, Used(15298), 3120, false),
-+      [&](SupportAction action) { pressed.push_back(action); });
++  SupportWindow window(SupportAsk::kMoney, Used(15298), [&](SupportAction action) { pressed.push_back(action); });
 +  EXPECT_TRUE(window.windowFlags() & Qt::WindowDoesNotAcceptFocus);
 +  EXPECT_TRUE(window.windowFlags() & Qt::WindowStaysOnTopHint);
 +  EXPECT_TRUE(window.testAttribute(Qt::WA_ShowWithoutActivating));
 +  for (QPushButton *button : window.findChildren<QPushButton *>()) button->click();
-+  const std::vector<SupportAction> expected = {
-+      SupportAction::kLater,     SupportAction::kSupport, SupportAction::kStar,
-+      SupportAction::kShare,     SupportAction::kSupported, SupportAction::kLater,
-+      SupportAction::kStop};
++  // ×(あとで)・応援する・Star・X・今後は出さない。断るボタンは、いつもある。
++  const std::vector<SupportAction> expected = {SupportAction::kLater, SupportAction::kSupport, SupportAction::kStar,
++                                               SupportAction::kShare, SupportAction::kStop};
 +  EXPECT_EQ(pressed, expected);
 +  EXPECT_FALSE(SupportActionCloses(SupportAsk::kMoney, SupportAction::kStar));
 +  EXPECT_FALSE(SupportActionCloses(SupportAsk::kMoney, SupportAction::kShare));
@@ -37399,32 +37363,31 @@ index 000000000..31ce5b30a
 +  EXPECT_TRUE(SupportActionCloses(SupportAsk::kMoney, SupportAction::kSupport));
 +}
 +
-+// 文が窓からはみ出さない。ASTERIA_SHOT_DIR があれば、窓を画面に出さずに絵を書き出す(見た目の確認用)。
-+TEST_F(SupportWindowTest, TextFitsInTheWindow) {
++// 数字もボタンも、同じ幅で 3 つ並び、字がはみ出さない。ASTERIA_SHOT_DIR があれば、窓を画面に出さずに絵を書き出す(見た目の確認用)。
++TEST_F(SupportWindowTest, ThreeNumbersOverThreeButtons) {
 +  const QString folder = qEnvironmentVariable("ASTERIA_SHOT_DIR");
 +  const struct {
 +    const char *name;
 +    SupportAsk ask;
-+    qint64 conversions, recent;
-+    bool starred;
-+  } cases[] = {{"star", SupportAsk::kStar, 812, 0, false},
-+               {"money", SupportAsk::kMoney, 15298, 0, false},
-+               {"month", SupportAsk::kMoney, 1234567, 123456, true}};
++    qint64 conversions;
++  } cases[] = {{"star", SupportAsk::kStar, 812}, {"money", SupportAsk::kMoney, 15298}, {"most", SupportAsk::kMoney, 999999}};
 +  for (const auto &c : cases) {
-+    SupportWindow window(MakeSupportContent(c.ask, Used(c.conversions), c.recent, c.starred),
-+                         [](SupportAction) {});
++    SupportWindow window(c.ask, Used(c.conversions), [](SupportAction) {});
 +    const QPixmap picture = window.grab();  // 中の部品の並びも決まる
-+    for (const QLabel *label : window.findChildren<QLabel *>()) {
-+      EXPECT_LE(label->mapTo(&window, QPoint(label->width(), 0)).x(), window.width()) << c.name;
-+      if (!label->wordWrap()) {
-+        EXPECT_GE(label->width(), label->sizeHint().width()) << c.name << " " << label->text().toStdString();
-+      } else {
-+        EXPECT_GE(label->height(), label->heightForWidth(label->width())) << c.name;
-+      }
++    std::vector<QWidget *> numbers, buttons;
++    for (QFrame *tile : window.findChildren<QFrame *>(QStringLiteral("tile"))) numbers.push_back(tile);
++    for (QPushButton *button : window.findChildren<QPushButton *>()) {
++      if (button->objectName() == QStringLiteral("primary") || button->objectName() == QStringLiteral("secondary")) buttons.push_back(button);
 +    }
-+    for (const QPushButton *button : window.findChildren<QPushButton *>()) {
-+      if (button->objectName() == QStringLiteral("close")) continue;
-+      EXPECT_GE(button->width(), button->minimumSizeHint().width()) << c.name << " " << button->text().toStdString();
++    ASSERT_EQ(numbers.size(), 3);
++    ASSERT_EQ(buttons.size(), 3);
++    for (int i = 0; i < 3; ++i) {
++      EXPECT_NEAR(numbers[i]->x(), buttons[i]->x(), 1) << c.name;
++      EXPECT_NEAR(numbers[i]->width(), buttons[i]->width(), 1) << c.name;
++      EXPECT_GE(buttons[i]->width(), buttons[i]->minimumSizeHint().width()) << c.name;
++    }
++    for (const QLabel *label : window.findChildren<QLabel *>()) {
++      EXPECT_GE(label->width(), label->sizeHint().width()) << c.name << " " << label->text().toStdString();
 +    }
 +    if (!folder.isEmpty()) {
 +      EXPECT_TRUE(picture.save(folder + "/" + c.name + ".png"));
@@ -37436,14 +37399,15 @@ index 000000000..31ce5b30a
 +}  // namespace mozc::gui
 diff --git a/src/gui/tool/kotori_support_window.cc b/src/gui/tool/kotori_support_window.cc
 new file mode 100644
-index 000000000..47fa0edee
+index 000000000..f729292cb
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_window.cc
-@@ -0,0 +1,248 @@
-+// Asteria: 使い方のふりかえりと応援のお願いを出す窓(kotori_support_window.h)。
+@@ -0,0 +1,208 @@
++// Asteria: 使った人の数字と、応援のボタンを出す窓(kotori_support_window.h)。
 +#include "gui/tool/kotori_support_window.h"
 +
 +#include <QCursor>
++#include <QFrame>
 +#include <QGuiApplication>
 +#include <QHBoxLayout>
 +#include <QLabel>
@@ -37461,38 +37425,37 @@ index 000000000..47fa0edee
 +namespace mozc::gui {
 +namespace {
 +
-+constexpr int kWidth = 440;
-+constexpr int kMargin = 16;   // 画面の端からの間
++constexpr int kWidth = 480;
++constexpr int kMargin = 16;  // 画面の端からの間
++constexpr int kPadding = 20;
++constexpr int kGap = 10;     // 段の中も、段と段の間も、同じ幅だけ空ける
 +constexpr int kRadius = 14;
-+constexpr int kBar = 4;       // 上の虹色の帯
++constexpr int kBar = 4;      // 上の虹色の帯
 +
 +// web/settings.css の :root と同じ色。
 +constexpr char kStyle[] = R"(
 +QWidget { font-family: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI"; font-size: 14px; color: #f5f5f7; }
-+QLabel#title { color: #a1a1a6; font-size: 13px; }
-+QLabel#number { font-family: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI"; font-size: 46px; font-weight: 600; }
-+QLabel#unit { font-size: 18px; color: #a1a1a6; padding-bottom: 9px; }
-+QLabel#caption, QLabel#note, QLabel#tileTitle { color: #a1a1a6; font-size: 12px; }
-+QFrame#tile { background: #2c2c2e; border-radius: 8px; }
-+QLabel#tileValue { font-size: 20px; font-weight: 600; }
-+QPushButton { background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 8px; padding: 9px 14px; }
++QLabel#title { font-size: 14px; font-weight: 600; }
++QFrame#tile { background: #2c2c2e; border-radius: 10px; }
++QLabel#value { font-family: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI"; font-size: 28px; font-weight: 600; }
++QLabel#unit { font-size: 13px; color: #a1a1a6; padding-bottom: 5px; }
++QLabel#name { font-size: 12px; color: #a1a1a6; }
++QPushButton { background: #2c2c2e; border: 1px solid #48484a; border-radius: 10px; min-height: 42px; }
 +QPushButton:hover { background: #3a3a3c; }
 +QPushButton:pressed { background: #48484a; }
-+QPushButton:disabled { color: #8e8e93; }
 +QPushButton#primary { background: #f5f5f7; border-color: #f5f5f7; color: #000000; font-weight: 600; }
 +QPushButton#primary:hover { background: #ffffff; }
 +QPushButton#primary:pressed { background: #d1d1d6; }
-+QPushButton#link, QPushButton#close { background: transparent; border: none; color: #a1a1a6; font-size: 12px; padding: 4px 2px; }
-+QPushButton#link:hover, QPushButton#close:hover { color: #ffffff; text-decoration: underline; }
-+QPushButton#close { font-size: 16px; text-decoration: none; padding: 0; }
++QPushButton#stop, QPushButton#close { background: transparent; border: none; color: #a1a1a6; min-height: 0; }
++QPushButton#stop { font-size: 12px; }
++QPushButton#close { font-size: 16px; }
++QPushButton#stop:hover, QPushButton#close:hover { color: #ffffff; }
 +)";
 +
-+QLabel *Text(QWidget *parent, const char *name, const QString &text,
-+             bool wrap = false) {
++QLabel *Text(QWidget *parent, const char *name, const QString &text) {
 +  auto *label = new QLabel(text, parent);
 +  label->setObjectName(QString::fromUtf8(name));
 +  label->setTextFormat(Qt::PlainText);
-+  label->setWordWrap(wrap);
 +  return label;
 +}
 +
@@ -37508,54 +37471,25 @@ index 000000000..47fa0edee
 +
 +}  // namespace
 +
-+SupportContent MakeSupportContent(SupportAsk ask, const SupportUsage &usage,
-+                                  qint64 recent, bool starred) {
++std::array<SupportNumber, 3> SupportNumbers(const SupportUsage &usage) {
 +  const QLocale locale(QLocale::Japanese);
-+  SupportContent content;
-+  content.number = locale.toString(usage.conversions);
-+  content.caption = QString::fromUtf8("これまでに変換した回数");
-+  if (recent > 0) {
-+    content.caption += QString::fromUtf8("（前のふりかえりから %1 回）")
-+                           .arg(locale.toString(recent));
-+  }
-+  if (usage.conversions > 0) {
-+    // 切り上げると、実際より良く見える。
-+    content.tiles.push_back(
-+        {QString::fromUtf8("1 番目の候補で確定"),
-+         QString::fromUtf8("%1%").arg(usage.first_kept * 100 / usage.conversions)});
-+  }
-+  if (usage.wait_count > 0) {
-+    const double seconds = usage.wait_ms / 1000.0 / usage.wait_count;
-+    content.tiles.push_back({QString::fromUtf8("候補が出るまで"),
-+                             QString::fromUtf8("平均 %1 秒").arg(seconds, 0, 'f', 2)});
-+  }
-+  if (ask == SupportAsk::kMoney) {
-+    content.message = QString::fromUtf8(
-+        "Asteria は 1 人で作っています。毎日の入力の役に立っていたら、開発を続けるための応援をお願いします。");
-+    content.note =
-+        QString::fromUtf8("応援してもしなくても、使える機能は同じです。");
-+    content.buttons.push_back(
-+        {SupportAction::kSupport, QString::fromUtf8("開発を応援する")});
-+    if (!starred) {
-+      content.buttons.push_back(
-+          {SupportAction::kStar, QString::fromUtf8("GitHub で Star")});
-+    }
-+    content.buttons.push_back(
-+        {SupportAction::kShare, QString::fromUtf8("X で紹介")});
-+    content.links.push_back(
-+        {SupportAction::kSupported, QString::fromUtf8("もう応援しました")});
-+  } else {
-+    content.message = QString::fromUtf8(
-+        "使い心地はいかがですか？ 気に入っていただけたら、GitHub の Star で応援をお願いします。1 人で作っているので、知ってもらえることが力になります。");
-+    content.buttons.push_back(
-+        {SupportAction::kStar, QString::fromUtf8("GitHub で Star を付ける")});
-+    content.buttons.push_back(
-+        {SupportAction::kShare, QString::fromUtf8("X で紹介")});
-+  }
-+  content.links.push_back({SupportAction::kLater, QString::fromUtf8("あとで")});
-+  content.links.push_back(
-+      {SupportAction::kStop, QString::fromUtf8("今後は出さない")});
-+  return content;
++  constexpr qint64 kMan = 10000;
++  // 100 万回からは、枠に入るように「123万回」と書く。
++  const bool many = usage.conversions >= 100 * kMan;
++  const QString none = QString::fromUtf8("—");
++  // 割合は切り捨てる。切り上げると、実際より良く見える。
++  return {{
++      {locale.toString(many ? usage.conversions / kMan : usage.conversions),
++       QString::fromUtf8(many ? "万回" : "回"), QString::fromUtf8("変換")},
++      {usage.conversions > 0
++           ? QString::number(usage.first_kept * 100 / usage.conversions)
++           : none,
++       QStringLiteral("%"), QString::fromUtf8("1 番目で確定")},
++      {usage.wait_count > 0
++           ? QString::number(usage.wait_ms / 1000.0 / usage.wait_count, 'f', 2)
++           : none,
++       QString::fromUtf8("秒"), QString::fromUtf8("待ち時間")},
++  }};
 +}
 +
 +bool SupportActionCloses(SupportAsk ask, SupportAction action) {
@@ -37563,7 +37497,7 @@ index 000000000..47fa0edee
 +  return !(ask == SupportAsk::kMoney && action == SupportAction::kStar);
 +}
 +
-+SupportWindow::SupportWindow(const SupportContent &content,
++SupportWindow::SupportWindow(SupportAsk ask, const SupportUsage &usage,
 +                             std::function<void(SupportAction)> on_action)
 +    : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint |
 +                           Qt::WindowStaysOnTopHint |
@@ -37573,81 +37507,70 @@ index 000000000..47fa0edee
 +  setAttribute(Qt::WA_ShowWithoutActivating);
 +  setAttribute(Qt::WA_TranslucentBackground);
 +  setWindowTitle(QString::fromUtf8("Asteria のふりかえり"));
-+  setFixedWidth(kWidth);
 +  // ハイコントラストでは、Windows の配色だけを使う(docs/adr/0028)。
 +  if (!high_contrast_) setStyleSheet(QString::fromUtf8(kStyle));
 +
 +  auto *layout = new QVBoxLayout(this);
-+  layout->setContentsMargins(22, kBar + 14, 22, 14);
-+  layout->setSpacing(0);
-+
++  layout->setContentsMargins(kPadding, kBar + 10, kPadding, 10);
++  layout->setSpacing(kGap);
 +  const auto press = [this](SupportAction action) {
 +    return [this, action] { on_action_(action); };
 +  };
 +
 +  auto *head = new QHBoxLayout;
-+  head->addWidget(Text(this, "title", windowTitle()), 1);
++  head->addWidget(Text(this, "title", QStringLiteral("Asteria")), 1);
 +  auto *close = MakeButton(this, "close", QString::fromUtf8("×"),
 +                           press(SupportAction::kLater));
 +  close->setAccessibleName(QString::fromUtf8("あとで"));
++  close->setToolTip(QString::fromUtf8("あとで"));
 +  close->setFixedSize(28, 28);
 +  head->addWidget(close);
 +  layout->addLayout(head);
 +
-+  auto *number = new QHBoxLayout;
-+  number->setSpacing(6);
-+  number->addWidget(Text(this, "number", content.number));
-+  number->addWidget(Text(this, "unit", QString::fromUtf8("回")), 0,
-+                    Qt::AlignBottom);
-+  number->addStretch(1);
-+  layout->addLayout(number);
-+  layout->addWidget(Text(this, "caption", content.caption));
-+
-+  if (!content.tiles.empty()) {
-+    auto *tiles = new QHBoxLayout;
-+    tiles->setSpacing(10);
-+    for (const SupportContent::Tile &tile : content.tiles) {
-+      auto *frame = new QFrame(this);
-+      frame->setObjectName(QStringLiteral("tile"));
-+      auto *inside = new QVBoxLayout(frame);
-+      inside->setContentsMargins(12, 9, 12, 10);
-+      inside->setSpacing(2);
-+      inside->addWidget(Text(frame, "tileTitle", tile.title));
-+      inside->addWidget(Text(frame, "tileValue", tile.value));
-+      tiles->addWidget(frame, 1);
-+    }
-+    layout->addSpacing(14);
-+    layout->addLayout(tiles);
++  auto *numbers = new QHBoxLayout;
++  numbers->setSpacing(kGap);
++  for (const SupportNumber &number : SupportNumbers(usage)) {
++    auto *tile = new QFrame(this);
++    tile->setObjectName(QStringLiteral("tile"));
++    auto *inside = new QVBoxLayout(tile);
++    inside->setContentsMargins(6, 10, 6, 12);
++    inside->setSpacing(0);
++    auto *line = new QHBoxLayout;
++    line->setSpacing(3);
++    line->addStretch(1);
++    line->addWidget(Text(tile, "value", number.value));
++    line->addWidget(Text(tile, "unit", number.unit), 0, Qt::AlignBottom);
++    line->addStretch(1);
++    inside->addLayout(line);
++    inside->addWidget(Text(tile, "name", number.name), 0, Qt::AlignHCenter);
++    numbers->addWidget(tile, 1);
 +  }
++  layout->addLayout(numbers);
 +
-+  layout->addSpacing(16);
-+  layout->addWidget(Text(this, "message", content.message, true));
-+  if (!content.note.isEmpty()) {
-+    layout->addSpacing(6);
-+    layout->addWidget(Text(this, "note", content.note, true));
++  // いちばん頼みたいものだけを明るくする。並びは、いつも同じにする。
++  const struct {
++    SupportAction action;
++    const char *label;
++    bool primary;
++  } buttons[] = {
++      {SupportAction::kSupport, "応援する", ask == SupportAsk::kMoney},
++      {SupportAction::kStar, "GitHub Star", ask == SupportAsk::kStar},
++      {SupportAction::kShare, "X で紹介", false},
++  };
++  auto *actions = new QHBoxLayout;
++  actions->setSpacing(kGap);
++  for (const auto &button : buttons) {
++    QPushButton *made =
++        MakeButton(this, button.primary ? "primary" : "secondary",
++                   QString::fromUtf8(button.label), press(button.action));
++    made->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);  // 同じ幅
++    actions->addWidget(made, 1);
 +  }
-+
-+  auto *buttons = new QHBoxLayout;
-+  buttons->setSpacing(8);
-+  for (size_t i = 0; i < content.buttons.size(); ++i) {
-+    const SupportAction action = content.buttons[i].action;
-+    buttons->addWidget(MakeButton(this, i == 0 ? "primary" : "secondary",
-+                                  content.buttons[i].label, press(action)),
-+                       i == 0 ? 1 : 0);
-+  }
-+  layout->addSpacing(16);
-+  layout->addLayout(buttons);
-+
-+  auto *links = new QHBoxLayout;
-+  links->setSpacing(18);
-+  links->addStretch(1);
-+  for (const SupportContent::Button &link : content.links) {
-+    links->addWidget(MakeButton(this, "link", link.label, press(link.action)));
-+  }
-+  layout->addSpacing(8);
-+  layout->addLayout(links);
-+  // 折り返す文の高さは、幅を決めないと分からない。adjustSize() では余りが出て、行の間が広がる。
-+  setFixedHeight(layout->heightForWidth(kWidth));
++  layout->addLayout(actions);
++  layout->addWidget(MakeButton(this, "stop", QString::fromUtf8("今後は出さない"),
++                               press(SupportAction::kStop)),
++                    0, Qt::AlignRight);
++  setFixedSize(kWidth, layout->minimumSize().height());
 +}
 +
 +void SupportWindow::ShowAtCorner() {
@@ -37690,52 +37613,40 @@ index 000000000..47fa0edee
 +}  // namespace mozc::gui
 diff --git a/src/gui/tool/kotori_support_window.h b/src/gui/tool/kotori_support_window.h
 new file mode 100644
-index 000000000..6234ff8ec
+index 000000000..08e5e4e9e
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_window.h
-@@ -0,0 +1,57 @@
-+// Asteria: 使い方のふりかえりと応援のお願いを出す、画面の右下の窓(docs/adr/0113)。
+@@ -0,0 +1,45 @@
++// Asteria: 使った人の数字と、応援のボタンを出す、画面の右下の窓(docs/adr/0113)。
 +//
-+// 打っている先からフォーカスを取らない。どれかを押すまで残る。色と形は設定画面(web/settings.css)にそろえる。
++// 説明の文は置かない。上の段に数字を 3 つ、下の段にボタンを 3 つ、同じ幅で並べる。打っている先からフォーカスを取らず、
++// どれかを押すまで残る。色は設定画面(web/settings.css)の暗い配色にそろえる。
 +#ifndef MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
 +#define MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
 +
 +#include <QString>
 +#include <QWidget>
++#include <array>
 +#include <functional>
-+#include <vector>
 +
 +#include "gui/tool/kotori_support_reminder.h"
 +
 +namespace mozc::gui {
 +
-+// 窓に出す文と数字。
-+struct SupportContent {
-+  struct Tile {
-+    QString title;
-+    QString value;
-+  };
-+  struct Button {
-+    SupportAction action;
-+    QString label;
-+  };
-+  QString number;   // 変換した回数
-+  QString caption;  // 数字の説明
-+  std::vector<Tile> tiles;
-+  QString message;
-+  QString note;                 // お金の話をするときだけ
-+  std::vector<Button> buttons;  // 先頭がいちばん目立つボタン
-+  std::vector<Button> links;
++struct SupportNumber {
++  QString value;
++  QString unit;
++  QString name;
 +};
-+SupportContent MakeSupportContent(SupportAsk ask, const SupportUsage &usage,
-+                                  qint64 recent, bool starred);
++// 変換した回数・1 番目の候補で確定した割合・候補が出るまでの平均の時間。
++std::array<SupportNumber, 3> SupportNumbers(const SupportUsage &usage);
 +
-+// 押したら窓を閉じるか。お金を頼む窓の Star と、X での紹介では、続けてほかも押せるように残す。
++// 押したら窓を閉じるか。紹介と、開発の応援を頼む窓の Star では、続けてほかも押せるように残す。
 +bool SupportActionCloses(SupportAsk ask, SupportAction action);
 +
 +class SupportWindow : public QWidget {
 + public:
-+  SupportWindow(const SupportContent &content,
++  SupportWindow(SupportAsk ask, const SupportUsage &usage,
 +                std::function<void(SupportAction)> on_action);
 +  // マウスのある画面の右下に、フォーカスを取らずに出す。
 +  void ShowAtCorner();
