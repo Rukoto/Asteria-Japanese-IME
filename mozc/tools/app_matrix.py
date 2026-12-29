@@ -1321,7 +1321,100 @@ def explorer_rename(desk, out):
     return {"app": "explorer", "cases": rows}
 
 
-SPECIAL = ("excel_like", "explorer")
+def support_window(desk, out):
+    """使い方のふりかえりと応援のお願いの窓(docs/adr/0113)。出方・フォーカス・全画面・ボタンを、入れた製品のまま見る。"""
+    ini = asteria_paths.profile_dir() / "support-reminder.ini"
+    tool = asteria_paths.install_dir() / "mozc_tool.exe"
+    # 変換サーバーが書く使い方の数字と同じ形。書き直されないように、サーバーを止めてから置く。
+    usage = "".join(f"{k}={v}\n" for k, v in dict(total_conversions=15298, total_first_kept=14951, total_wait_count=16144,
+                                                  total_wait_ms=1148507).items())
+
+    def window():
+        return next((h for h in desk.windows() if desk.text(h) == "Asteria のふりかえり" and desk.u.IsWindowVisible(h)), None)
+
+    def saved(key):
+        lines = ini.read_text(encoding="utf-8").splitlines() if ini.exists() else []
+        return next((x.partition("=")[2] for x in lines if x.startswith(key + "=")), None)
+
+    def begin():
+        for name in ("mozc_tool.exe", "mozc_server.exe"):
+            subprocess.run(["taskkill", "/F", "/IM", name], capture_output=True)
+        time.sleep(1)
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        ini.write_text("[General]\nnext_prompt_utc=1\n", encoding="utf-8")  # 前の版から使っている人
+        (ini.parent / "asteria_usage.txt").write_text(usage, encoding="utf-8")
+        host.focus()
+        host.clear()
+        started = time.monotonic()
+        subprocess.Popen([str(tool), "--mode=support_reminder"])
+        need(wait(window, 120, 0.5), f"窓が出ない(設定: {ini.read_text(encoding='utf-8')!r})")
+        time.sleep(1)
+        return time.monotonic() - started
+
+    def press(from_right, from_bottom):
+        _, _, right, bottom = desk.rect(window())
+        desk.click(right - from_right, bottom - from_bottom)
+
+    def shown_without_focus():
+        seconds = begin()
+        shot(out / "support-shown.png")
+        left, top, right, bottom = desk.rect(window())
+        print(f"    出るまで {seconds:.0f} 秒、窓 {(left, top, right, bottom)}", flush=True)
+        need(desk.u.GetForegroundWindow() == host.hwnd, "窓が前面を奪った")
+        host.ime(True)
+        desk.type("kana")
+        desk.press("enter", gap=0.6)
+        need(wait(lambda: host.text() == "かな", 5), f"窓が出ている間に打った文字: {host.text()!r}")
+        need(window(), "打ったら窓が消えた")
+
+    def hidden_in_full_screen():
+        edge = next(p for p in Edge.paths if Path(p).is_file())
+        profile = tempfile.mkdtemp()
+        full = subprocess.Popen([edge, f"--user-data-dir={profile}", "--no-first-run", "--kiosk", "about:blank", "--edge-kiosk-type=fullscreen"])
+        try:
+            need(wait(lambda: not window(), 30, 0.5), "全画面のアプリの上に残っている")
+            shot(out / "support-fullscreen.png")
+        finally:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(full.pid)], capture_output=True)
+            subprocess.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
+        need(wait(window, 20, 0.5), "全画面が終わっても戻らない")
+
+    def stop_is_kept():
+        press(60, 26)  # 今後は出さない
+        need(wait(lambda: not window(), 5), "「今後は出さない」を押しても消えない")
+        need(wait(lambda: saved("disabled") == "true", 5), f"止めたことが残っていない: {saved('disabled')!r}")
+
+    def support_opens_page():
+        begin()
+        left, _, right, bottom = desk.rect(window())
+        press(right - left - 100, 65)  # 開発を応援する
+        need(wait(lambda: not window(), 10), "「開発を応援する」を押しても消えない")
+        days = (int(saved("next_prompt_utc")) - time.time()) / 86400
+        need(89 < days < 91, f"次は 90 日後のはず: {days:.1f} 日後")
+        time.sleep(4)
+        shot(out / "support-page.png")
+
+    host = Host(desk, out, "edit", 0)
+    rows = []
+    try:
+        host.start()
+        ime_ready(host)
+        for case in (shown_without_focus, hidden_in_full_screen, stop_is_kept, support_opens_page):
+            error = None
+            try:
+                case()
+            except Failed as e:
+                error = str(e)
+                shot(out / f"support-{case.__name__}.png")
+            rows.append({"case": case.__name__, "about": "応援のお願いの窓", "result": "fail" if error else "ok",
+                         "attempts": [{"ok": not error, "error": error}]})
+            print(f"  {'support':14}{case.__name__:24}{rows[-1]['result']:6}{error or ''}", flush=True)
+    finally:
+        host.close()
+    return {"app": "support", "cases": rows}
+
+
+SPECIAL = dict(excel_like=lambda desk, out: excel_like(out), explorer=explorer_rename, support=support_window)
 
 
 def report(results):
@@ -1391,8 +1484,7 @@ def main():
     for name in args.apps.split(","):
         started = time.monotonic()
         try:
-            results.append(excel_like(out) if name == "excel_like" else explorer_rename(desk, out) if name == "explorer"
-                           else run_app(name, desk, out, cases))
+            results.append(SPECIAL[name](desk, out) if name in SPECIAL else run_app(name, desk, out, cases))
         except Failed as e:
             shot(out / f"{name}-start.png")
             results.append({"app": name, "cases": [], "error": str(e)})

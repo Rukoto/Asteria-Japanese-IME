@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        apps: ['notepad,edit,richedit,excel_like', 'wpf,edge,edge_editable', 'chrome,firefox', 'vscode,console,explorer']
+        apps: ['notepad,edit,richedit,excel_like', 'wpf,edge,edge_editable', 'chrome,firefox', 'vscode,console,explorer', 'support']
     env:
       KOTORI_DISPOSABLE_RUNNER: github-hosted
       # 付けなければ v5.12.6 の公開に使った MSI。PR では、試験の道具が最後まで動くことを見る。
