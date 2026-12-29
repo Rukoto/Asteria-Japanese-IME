@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>IME の精度の散布図</title>
+<!-- README の ime-accuracy-scatter.png の元。数字の出どころは docs/verification/ime-benchmark-system-20261229.md。
+     横: ふつうの文(JA-A・JA-B・POST-JA)、縦: 名前・専門用語・数字の多い文(JA-C)。
+     作り方: chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=1600,900
+             --screenshot=ime-accuracy-scatter.png ime-accuracy-scatter.html(Noto Sans JP が要る) -->
+<style>
+  body { margin: 0; background: #fff; }
+  svg { display: block; font-family: "Noto Sans JP", "Yu Gothic UI", sans-serif; }
+</style>
+<svg id="g" width="1600" height="900" viewBox="0 0 1600 900"></svg>
+<script>
+  // 正解の数。配布元の判定表だけで計算(判定待ちは不正解)。
+  // [名前, ふつうの文 /801, 名前・専門用語・数字の多い文 /298, 名前を置く側, 色]
+  const D = [
+    ["Meltype", 782, 278, "r", "#9a86c9"], ["TEKITO", 769, 281, "l", "#5fa8a0"], ["shunti IME", 767, 270, "b", "#e0a458"],
+    ["Microsoft IME", 738, 262, "r", "#7c93ad"], ["Copilot Keyboard", 733, 254, "b", "#c9a27e"], ["Beki IME", 731, 255, "l", "#8fae6b"],
+    ["Google 日本語入力", 722, 222, "r", "#d98a72"], ["Sweet IME", 702, 236, "r", "#dd8fa6"],
+    ["Mozkey", 688, 196, "l", "#b7b26a"], ["Mozc", 688, 193, "r", "#a1a1a6"], ["Asteria", 791, 292, "l", "#0071e3"]];
+  const L = 180, R = 1500, T = 290, B = 740, X0 = 84, X1 = 100, Y0 = 60, Y1 = 100, r = 15;
+  const x = p => L + (p - X0) / (X1 - X0) * (R - L), y = p => B - (p - Y0) / (Y1 - Y0) * (B - T);
+  const t = (s, X, Yy, size, fill, o = "") => `<text x="${X}" y="${Yy}" font-size="${size}" fill="${fill}" ${o}>${s}</text>`;
+  const INK = "#1d1d1f", SUB = "#6e6e73";
+  let s = `<rect width="1600" height="900" fill="#fff"/>`;
+  s += t("IMEの精度", 96, 136, 88, INK, 'font-weight="700" letter-spacing="-1"');
+  s += t("IME Benchmark system の日本語 1099問の正解率", 100, 190, 28, SUB, 'font-weight="500"');
+  for (const p of [60, 80, 100]) {
+    s += `<line x1="${L}" x2="${R}" y1="${y(p)}" y2="${y(p)}" stroke="${p > Y0 ? "#ececf0" : "#c7c7cc"}" stroke-width="1"/>`;
+    s += t(p + "%", L - 22, y(p) + 8, 22, SUB, 'text-anchor="end"');
+  }
+  for (const p of [85, 90, 95, 100]) s += t(p + "%", x(p), B + 38, 22, SUB, 'text-anchor="middle"');
+  s += t("名前・専門用語・数字の多い文", 100, T - 28, 25, INK, 'font-weight="700"');
+  s += t("ふつうの文", R, B + 80, 25, INK, 'text-anchor="end" font-weight="700"');
+  const name = (d, cx, cy) => {
+    const at = { l: [cx - r - 11, cy + 9, "end"], r: [cx + r + 11, cy + 9, "start"], t: [cx, cy - r - 15, "middle"], b: [cx, cy + r + 32, "middle"] }[d[3]];
+    return t(d[0] === "Asteria" ? "Asteria (GPU)" : d[0], at[0], at[1], 25, INK, `text-anchor="${at[2]}" font-weight="500" stroke="#fff" stroke-width="8" stroke-linejoin="round" paint-order="stroke"`);
+  };
+  const pos = d => [x(100 * d[1] / 801), y(100 * d[2] / 298)];
+  for (const d of D) {
+    const [cx, cy] = pos(d);
+    s += `<circle cx="${cx}" cy="${cy}" r="${r + 1}" fill="${d[4]}" stroke="#fff" stroke-width="2"/>` + name(d, cx, cy);
+  }
+  s += t("Asteria 5.18.1 は開発者が RTX 3060 で測定（判定待ちは不正解扱い）。ほかは IME Benchmark system（Capitata、CC BY 4.0）の公開結果から作成。", 100, 868, 18, "#86868b");
+  g.innerHTML = s;
+</script>
+</html>

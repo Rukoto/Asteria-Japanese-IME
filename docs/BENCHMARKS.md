@@ -64,4 +64,4 @@ RC4に反映した候補保持修正source039a7251fa16a77a91cb67f5158e20073a3f37
 
 ![過去の実入力比較・2026-10-01](images/ime-comparison.png)
 
-測定環境はRTX 3060、全角・半角の差は正規化。当時の[CSV](../eval/imebench/comparison-2026-10-01.csv)と[実入力比較の手順](../eval/imebench/README.md)を保存しています。他IMEを含む最新の実入力比較は未実施です。
+測定環境はRTX 3060、全角・半角の差は正規化。当時の[CSV](../eval/imebench/comparison-2026-10-01.csv)と[実入力比較の手順](../eval/imebench/README.md)を保存しています。他IMEを含む新しい実入力比較は、[IME Benchmark system での比較（2026-12-29、v5.18.1）](verification/ime-benchmark-system-20261229.md)にあります。
