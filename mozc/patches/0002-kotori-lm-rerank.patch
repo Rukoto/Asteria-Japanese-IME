@@ -41436,10 +41436,10 @@ index 000000000..23dbd4bd1
 +}  // namespace mozc
 diff --git a/src/rewriter/asteria_wording.cc b/src/rewriter/asteria_wording.cc
 new file mode 100644
-index 000000000..294d60af1
+index 000000000..c6bf93a20
 --- /dev/null
 +++ b/src/rewriter/asteria_wording.cc
-@@ -0,0 +1,1080 @@
+@@ -0,0 +1,1134 @@
 +// Copyright 2026, Kotori IME contributors (BSD-3-Clause, same as Mozc)
 +// Asteria: 書き間違い・言い回し・敬語・日付と曜日の見分け(#394、カード 103)。
 +//
@@ -41618,8 +41618,9 @@ index 000000000..294d60af1
 +// 動詞などの後ろに続く語尾。画面に「的を得」ではなく「的を得た」と出すために使う。
 +constexpr absl::string_view kEndings =
 +    "ませんでした|ましたら|ました|まして|ましょう|ません|ます|なかった|"
-+    "なければ|なくて|なく|ないです|ないで|ない|なさそう|たい|たら|たり|た|ても|て|"
-+    "ず|る|そう";
++    "なければ|なくて|なく|ないです|ないで|ない|なさそう|なさい|ながら|"
++    "たい|たくない|たくて|たかった|たければ|たら|たり|た|ても|て|"
++    "ず|る|そう|つつ|よう";
 +
 +size_t EndingEnd(absl::string_view text, size_t pos) {
 +  const size_t size = MatchStart(text.substr(pos), kEndings);
@@ -42141,7 +42142,7 @@ index 000000000..294d60af1
 +    const absl::string_view next = text.substr(pos + kRe.size());
 +    // 「見れば」「食べれば」は正しい。
 +    if (!StartsWithAny(next, "る|ない|なか|なく|なけ|なさ|なき|ます|まし|ませ|"
-+                             "た|て|ず|そう")) {
++                             "た|て|ず|そう|よう")) {
 +      continue;
 +    }
 +    size_t stem = MatchEnd(prev, kRaNukiStems);
@@ -42166,18 +42167,48 @@ index 000000000..294d60af1
 +constexpr absl::string_view kSaIreStems =
 +    "休ま|読ま|飲ま|住ま|頼ま|進ま|楽しま|"
 +    "帰ら|やら|送ら|取ら|撮ら|作ら|入ら|座ら|乗ら|切ら|貼ら|寄ら|上がら|下がら|"
-+    "走ら|泊まら|触ら|語ら|踊ら|"
++    "走ら|泊まら|触ら|語ら|踊ら|配ら|預から|譲ら|断ら|守ら|登ら|加わら|"
 +    "使わ|言わ|伺わ|歌わ|手伝わ|買わ|払わ|従わ|扱わ|習わ|味わ|もらわ|"
++    "行わ|向かわ|"
 +    "行か|書か|聞か|働か|置か|歩か|弾か|引か|描か|"
 +    "待た|持た|立た|打た|勝た|"
 +    "話さ|出さ|返さ|渡さ|探さ|押さ|"
 +    "学ば|選ば|呼ば|遊ば|運ば|泳が|死な";
 +
++// 「検討さ|させて」「見さ|させて」のように「さ」が重なったところの、「させ」の前の長さ。
++size_t DoubledSaStem(absl::string_view prev) {
++  if (EndsWithAny(prev, "見さ|みさ|来さ|着さ|寝さ")) {
++    // かなの「みささせ」は、「組みささせ」のような別の言葉と紛れるので、助詞の後だけを見る。
++    if (absl::EndsWith(prev, "みさ") &&
++        !EndsWithAny(prev, "をみさ|もみさ|はみさ|てみさ|でみさ")) {
++      return kNoMatch;
++    }
++    return absl::string_view("見さ").size();
++  }
++  // 「検討する」のように、漢字 2 字に「する」が付く言葉。
++  const size_t sa = absl::string_view("さ").size();
++  if (!absl::EndsWith(prev, "さ")) return kNoMatch;
++  size_t begin = prev.size() - sa;
++  int kanji = 0;
++  while (kanji < 2 && IsKanji(PrevChar(prev, begin))) {
++    begin -= PrevChar(prev, begin).size();
++    ++kanji;
++  }
++  if (kanji < 2) return kNoMatch;
++  // 「目薬ささせて」「日傘ささせて」は「さす」なので正しい。
++  if (EndsWithAny(prev.substr(0, prev.size() - sa),
++                  "薬|傘|針|釘|水|油|花|鍵|旗|串|棒|枝|刀|杭|栓|札|機")) {
++    return kNoMatch;
++  }
++  return prev.size() - begin;
++}
++
 +void FindSaIre(absl::string_view text, Findings* found) {
 +  constexpr absl::string_view kSase = "させ";
 +  for (size_t pos = text.find(kSase); pos != absl::string_view::npos;
 +       pos = text.find(kSase, pos + kSase.size())) {
-+    const size_t stem = MatchEnd(text.substr(0, pos), kSaIreStems);
++    size_t stem = MatchEnd(text.substr(0, pos), kSaIreStems);
++    if (stem == kNoMatch) stem = DoubledSaStem(text.substr(0, pos));
 +    if (stem == kNoMatch) continue;
 +    const size_t end = pos + kSase.size();
 +    if (!StartsWithAny(text.substr(end), "て|る|ま|た|な|ら|ず|よ")) continue;
@@ -42211,18 +42242,60 @@ index 000000000..294d60af1
 +    "臨席|列席|参列|参拝|崩御|希望|依頼|相談|契約|入居|退去|入会|退会|加入|"
 +    "着席|起床|就寝|挨拶";
 +
-+// 「られ〜」を取った形。なる・召し上がる は「なります」、おっしゃる・いらっしゃる・
-+// なさる は「おっしゃいます」になる。
++// 「おっしゃられた」の後ろが、「おっしゃられたい」のような願いの形か。
++bool IsWish(absl::string_view after_ta) {
++  // 「おっしゃられたいくつかの点」「ご覧になられたいろいろな絵」は、言い終えた「た」に別の言葉が続いている。
++  // 変換する前のひらがなも見るので、「おっしゃられたいみ(意味)」のような言葉も入れておく。
++  if (StartsWithAny(after_ta,
++                    "いくつ|いくら|いろ|いつ|いま|いきさつ|いち|いみ|いけん|"
++                    "いとが|いとを|いじょう|いご|いがい|いっけん|いっぽう|"
++                    "いっかい|いっさい|いっし|いんしょう|いんたい|いえ|いらい") &&
++      !StartsWithAny(after_ta, "いくらい|いつもり|いまま|いみたい")) {
++    return false;
++  }
++  // 「おっしゃられたくせに」「おっしゃられたかも」も同じなので、「たく」「たか」は後ろまで見る。
++  return after_ta == "く" ||
++         StartsWithAny(after_ta,
++                       "い|くな|くて|くは|くもな|くもあ|くあり|くある|く思|"
++                       "くおも|く存|くぞん|く、|かった|かろう|ければ|けりゃ|"
++                       "がる|がった|がって|がらな|がらず|がられ|がりま");
++}
++
++// 「られ〜」の、直すところと、直した形。同じ「た」「な」で始まっても、後ろの言葉で形が変わる(#459)。
++//   おっしゃられた → おっしゃった、おっしゃられたい → おっしゃりたい
++//   おっしゃられない → おっしゃらない、おっしゃられながら → おっしゃりながら
 +struct PlainForm {
-+  absl::string_view tail;
++  absl::string_view wrong;
 +  absl::string_view plain;
 +};
-+constexpr PlainForm kPlainForms[] = {
-+    {"られれば", "れば"}, {"られよう", "ろう"},   {"られそう", "りそう"},
-+    {"られつつ", "りつつ"}, {"られる", "る"},     {"られた", "った"},
-+    {"られて", "って"},   {"られな", "らな"},     {"られず", "らず"},
-+    {"られ、", "り、"},
-+};
++
++// tail は「られ」から後ろ。polite_i は「おっしゃいます」のように「い」になる動詞か。決められない形なら空。
++PlainForm FindPlainForm(absl::string_view tail, bool polite_i) {
++  constexpr absl::string_view kRare = "られ";
++  const absl::string_view next = tail.substr(kRare.size());
++  if (absl::StartsWith(next, "た")) {
++    const bool wish = IsWish(next.substr(absl::string_view("た").size()));
++    return wish ? PlainForm{"られた", "りた"} : PlainForm{"られた", "った"};
++  }
++  if (absl::StartsWith(next, "て")) return {"られて", "って"};
++  if (absl::StartsWith(next, "る")) return {"られる", "る"};
++  if (absl::StartsWith(next, "れば")) return {"られれば", "れば"};
++  // 「ご覧になられようやく」は、「られ」で切れている。
++  if (absl::StartsWith(next, "ようや")) return {};
++  if (absl::StartsWith(next, "よう")) return {"られよう", "ろう"};
++  if (absl::StartsWith(next, "まい")) return {"られまい", "るまい"};
++  if (StartsWithAny(next, "ます|まし|ませ")) {
++    return {kRare, polite_i ? "い" : "り"};
++  }
++  if (StartsWithAny(next, "ない|なか|なく|なけ|なき|なさそ|なさす|ず|ぬ")) {
++    return {kRare, "ら"};
++  }
++  if (StartsWithAny(next, "ながら|なさい|そう|つつ|すぎ|過ぎ|やす|にく|づら|方|"
++                          "始め|はじめ|続け|つづけ|終え|終わ|、")) {
++    return {kRare, "り"};
++  }
++  return {};
++}
 +
 +void FindDoubleHonorific(absl::string_view text, Findings* found) {
 +  constexpr absl::string_view kRare = "られ";
@@ -42257,34 +42330,15 @@ index 000000000..294d60af1
 +      }
 +    } else if ((show = MatchEnd(prev, "召し上が|めしあが")) != kNoMatch) {
 +      // 召し上がられる → 召し上がる
-+    } else if ((show = MatchEnd(prev, "おっしゃ|仰|いらっしゃ|なさ")) !=
++    } else if ((show = MatchEnd(prev, "おっしゃ|仰|いらっしゃ|なさ|くださ|下さ")) !=
 +               kNoMatch) {
 +      polite_i = true;
 +    }
 +    if (show == kNoMatch) continue;
-+    const absl::string_view tail = text.substr(pos);
-+    absl::string_view wrong;
-+    absl::string_view plain;
-+    if (absl::StartsWith(tail, "られま")) {
-+      wrong = "られま";
-+      plain = polite_i ? "いま" : "りま";
-+    } else {
-+      for (const PlainForm& form : kPlainForms) {
-+        if (absl::StartsWith(tail, form.tail)) {
-+          wrong = form.tail;
-+          plain = form.plain;
-+          break;
-+        }
-+      }
-+    }
++    const auto [wrong, plain] = FindPlainForm(text.substr(pos), polite_i);
 +    if (wrong.empty()) continue;
-+    size_t show_end = std::max(EndingEnd(text, pos + kRare.size()),
-+                               pos + wrong.size());
-+    if (absl::EndsWith(wrong, "、")) {
-+      show_end = pos + kRare.size();
-+      wrong.remove_suffix(absl::string_view("、").size());
-+      plain.remove_suffix(absl::string_view("、").size());
-+    }
++    const size_t show_end = std::max(EndingEnd(text, pos + kRare.size()),
++                                     pos + wrong.size());
 +    Add(text, WordingKind::kDoubleHonorific, pos - show, show_end, pos,
 +        pos + wrong.size(), plain, "二重敬語", found);
 +  }
@@ -42660,10 +42714,10 @@ index 000000000..305053d81
 +}
 diff --git a/src/rewriter/asteria_wording_test.cc b/src/rewriter/asteria_wording_test.cc
 new file mode 100644
-index 000000000..1add00091
+index 000000000..d0adae68d
 --- /dev/null
 +++ b/src/rewriter/asteria_wording_test.cc
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,399 @@
 +// Copyright 2026, Kotori IME contributors (BSD-3-Clause, same as Mozc)
 +// Asteria: 書き間違い・言い回しの見分け(#394、カード 103)のテスト。
 +#include "rewriter/asteria_wording.h"
@@ -42733,6 +42787,12 @@ index 000000000..1add00091
 +            "いつもどうり → いつもどおり / 正しい書き方");
 +  EXPECT_EQ(Describe("先生がおっしゃられた件"),
 +            "おっしゃられた → おっしゃった / 敬語を重ねない形");
++  EXPECT_EQ(Describe("皆さまがおっしゃられたいことはわかります"),
++            "おっしゃられたい → おっしゃりたい / 敬語を重ねない形");
++  EXPECT_EQ(Describe("資料をご覧になられながらお聞きください"),
++            "ご覧になられながら → ご覧になりながら / 敬語を重ねない形");
++  EXPECT_EQ(Describe("これで全てが見れよう"),
++            "見れよう → 見られよう / 「ら」を抜かない形");
 +  EXPECT_EQ(Describe("明日は休まさせていただきます"),
 +            "休まさせて → 休ませて / 「さ」を入れない形");
 +  EXPECT_EQ(Describe("朝起きれないです"),
@@ -42762,6 +42822,37 @@ index 000000000..1add00091
 +      {"お召し上がりになられる", "お召し上がりになる"},
 +      {"お越しになられなかった", "お越しにならなかった"},
 +      {"お亡くなりになられ、", "お亡くなりになり、"},
++      // 二重敬語に「たい」「ながら」などが続く(#459)
++      {"おっしゃられたいことはよくわかります",
++       "おっしゃりたいことはよくわかります"},
++      {"いらっしゃられたい方はご連絡ください",
++       "いらっしゃりたい方はご連絡ください"},
++      {"ご参加なさられたい方へ", "ご参加なさりたい方へ"},
++      {"授業をご覧になられたい方", "授業をご覧になりたい方"},
++      {"お書きになられたいこと", "お書きになりたいこと"},
++      {"おっしゃられながら確認した", "おっしゃりながら確認した"},
++      {"ご検討なさられながら進める", "ご検討なさりながら進める"},
++      {"ご覧になられながらお聞きください", "ご覧になりながらお聞きください"},
++      // 言い終えた「た」に、「い」「く」「か」で始まる言葉が続く
++      {"先生がおっしゃられたいくつかの点", "先生がおっしゃったいくつかの点"},
++      {"ご覧になられたいろいろな絵", "ご覧になったいろいろな絵"},
++      {"おっしゃられたくせに", "おっしゃったくせに"},
++      {"おっしゃられたかもしれない", "おっしゃったかもしれない"},
++      {"おっしゃられたけれど", "おっしゃったけれど"},
++      {"おっしゃられたが、", "おっしゃったが、"},
++      {"おっしゃられたいくらいです", "おっしゃりたいくらいです"},
++      {"おっしゃられたいみがわからない", "おっしゃったいみがわからない"},
++      {"おっしゃられたいみたいです", "おっしゃりたいみたいです"},
++      {"おっしゃられたいと思う", "おっしゃりたいと思う"},
++      {"おっしゃられたいんです", "おっしゃりたいんです"},
++      {"ご卒業になられたがっこう", "ご卒業になったがっこう"},
++      // 指摘が出ていなかった形(#459)
++      {"お返事をくださられた", "お返事をくださった"},
++      {"お返事をくださられますと", "お返事をくださいますと"},
++      {"これで全てが見れよう", "これで全てが見られよう"},
++      {"資料を配らさせていただく", "資料を配らせていただく"},
++      {"検討ささせていただく", "検討させていただく"},
++      {"様子を見ささせていただく", "様子を見させていただく"},
 +      {"関係者各位様", "関係者各位"},
 +      // 言い回し
 +      {"的を得た質問", "的を射た質問"},
@@ -42828,6 +42919,58 @@ index 000000000..1add00091
 +  }
 +}
 +
++// どの動詞でも、後ろに何が続いても、「られ」のない正しい形になる(#459)。
++TEST(AsteriaWordingTest, FixesDoubleHonorificsInEveryForm) {
++  struct Verb {
++    absl::string_view stem;
++    absl::string_view polite;  // 「ます」の前
++  };
++  constexpr Verb kVerbs[] = {
++      {"おっしゃ", "い"},     {"仰", "い"},         {"いらっしゃ", "い"},
++      {"ご検討なさ", "い"},   {"お返事をくださ", "い"}, {"ご連絡下さ", "い"},
++      {"ご覧にな", "り"},     {"お書きにな", "り"}, {"召し上が", "り"},
++  };
++  struct Form {
++    absl::string_view after;  // 「られ」の後ろ
++    absl::string_view plain;  // 「られ〜」の正しい形。空なら、「ます」の前の形に after を付けたもの
++  };
++  constexpr Form kForms[] = {
++      {"る", "る"},           {"るそうです", "るそうです"},
++      {"れば", "れば"},       {"ようとする", "ろうとする"},
++      {"まい", "るまい"},     {"た", "った"},
++      {"たら", "ったら"},     {"たり", "ったり"},
++      {"たのは", "ったのは"}, {"たか", "ったか"},
++      {"たかどうか", "ったかどうか"}, {"たく", "りたく"},
++      {"たい", "りたい"},     {"たいのは", "りたいのは"},
++      {"たくて", "りたくて"}, {"たくない", "りたくない"},
++      {"たかった", "りたかった"}, {"たければ", "りたければ"},
++      {"たがる", "りたがる"}, {"て", "って"},
++      {"ている", "っている"}, {"てください", "ってください"},
++      {"ない", "らない"},     {"なかった", "らなかった"},
++      {"なくて", "らなくて"}, {"なければ", "らなければ"},
++      {"なさそう", "らなさそう"}, {"ず", "らず"},
++      {"ずに", "らずに"},     {"ぬ", "らぬ"},
++      {"ながら", "りながら"}, {"なさい", "りなさい"},
++      {"そうだ", "りそうだ"}, {"つつ", "りつつ"},
++      {"すぎて", "りすぎて"}, {"やすい", "りやすい"},
++      {"にくい", "りにくい"}, {"方", "り方"},
++      {"始めた", "り始めた"}, {"、", "り、"},
++      {"ます", ""},           {"ました", ""},
++      {"ません", ""},         {"ますと", ""},
++  };
++  for (const Verb& verb : kVerbs) {
++    for (const Form& form : kForms) {
++      const std::string wrong = absl::StrCat(verb.stem, "られ", form.after);
++      const std::string right =
++          form.plain.empty() ? absl::StrCat(verb.stem, verb.polite, form.after)
++                             : absl::StrCat(verb.stem, form.plain);
++      EXPECT_EQ(Fix(wrong), right) << wrong;
++      // 直した文に、もう言うことはない。
++      EXPECT_EQ(Fix(right), right) << right;
++    }
++  }
++}
++
 +TEST(AsteriaWordingTest, SaysNothingForCorrectText) {
 +  constexpr absl::string_view kCases[] = {
 +      // もともとの可能の形、仮定の形
@@ -42841,6 +42984,9 @@ index 000000000..1add00091
 +      // 使役・敬語の正しい形
 +      "休ませていただきます", "やらせてください", "確認させていただきます",
 +      "担当させていただきます", "話させてください", "終わらさせてください",
++      "目薬ささせてください", "日傘ささせて", "傘をささせてください",
++      "布を組みささせて", "お見せしよう", "忘れよう", "触れようとする",
++      "くださる", "お返事をくださり", "お知らせくださらない",
 +      "見させてください", "務めさせていただきます", "お知らせ",
 +      "お召し上がりになる", "お見えになる", "お伺いします", "ご覧になる",
 +      "お身体になられる", "社長になられた", "お元気になられた",
