@@ -66435,15 +66435,16 @@ index d8dbb0b66..98d35d53d 100644
      srcs = ["tip_display_attributes.cc"],
 diff --git a/src/win32/tip/asteria_mistake_text.cc b/src/win32/tip/asteria_mistake_text.cc
 new file mode 100644
-index 000000000..0a84ed4a7
+index 000000000..463df73c2
 --- /dev/null
 +++ b/src/win32/tip/asteria_mistake_text.cc
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,84 @@
 +// Copyright 2026, Kotori IME contributors (BSD-3-Clause, same as Mozc)
 +#include "win32/tip/asteria_mistake_text.h"
 +
 +#include <windows.h>
 +
++#include <algorithm>
 +#include <cstddef>
 +#include <cstdint>
 +#include <cstdlib>
@@ -66500,15 +66501,34 @@ index 000000000..0a84ed4a7
 +  return {answers.start.x - base.x, answers.start.y - base.y};
 +}
 +
++RECT AsteriaCoverLines(const RECT& first, const RECT& last,
++                       const RECT& document, bool vertical) {
++  RECT rect = first;
++  // 場所が決まっていない文字を、空の四角で返す入力欄がある。
++  if (last.right < last.left || last.bottom <= last.top) return rect;
++  if (vertical) {
++    rect.left = std::min(rect.left, last.left);
++    if (document.left < first.left) {
++      rect.left = std::max(rect.left, document.left);
++    }
++  } else {
++    rect.bottom = std::max(rect.bottom, last.bottom);
++    if (document.bottom > first.bottom) {
++      rect.bottom = std::min(rect.bottom, document.bottom);
++    }
++  }
++  return rect;
++}
++
 +}  // namespace tsf
 +}  // namespace win32
 +}  // namespace mozc
 diff --git a/src/win32/tip/asteria_mistake_text.h b/src/win32/tip/asteria_mistake_text.h
 new file mode 100644
-index 000000000..d94c3e787
+index 000000000..8104f1e8e
 --- /dev/null
 +++ b/src/win32/tip/asteria_mistake_text.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,64 @@
 +// Copyright 2026, Kotori IME contributors (BSD-3-Clause, same as Mozc)
 +// Asteria: 間違いの知らせ(#394、docs/adr/0103)の位置を、アプリに渡す単位へ直す。
 +//
@@ -66562,6 +66582,12 @@ index 000000000..d94c3e787
 +// (RichEdit)。近いほうから数える。
 +POINT AsteriaOffsetToStart(const POINT& told, const AsteriaAnswers& answers);
 +
++// 打っている文が次の行へ折り返しているとき、候補の窓が避ける場所(#452)。最初の文字 first の場所を、最後の文字 last の行まで
++// 広げる。横の位置は変えない(窓は打ち始めにそろえる)。縦書きでは、行は左へ増える。
++// document は入力欄の見えている場所で、そこからはみ出した行は数えない。
++RECT AsteriaCoverLines(const RECT& first, const RECT& last,
++                       const RECT& document, bool vertical);
++
 +}  // namespace tsf
 +}  // namespace win32
 +}  // namespace mozc
@@ -66569,15 +66595,16 @@ index 000000000..d94c3e787
 +#endif  // MOZC_WIN32_TIP_ASTERIA_MISTAKE_TEXT_H_
 diff --git a/src/win32/tip/asteria_mistake_text_test.cc b/src/win32/tip/asteria_mistake_text_test.cc
 new file mode 100644
-index 000000000..7dc563a86
+index 000000000..6b04241cf
 --- /dev/null
 +++ b/src/win32/tip/asteria_mistake_text_test.cc
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,134 @@
 +// Copyright 2026, Kotori IME contributors (BSD-3-Clause, same as Mozc)
 +#include "win32/tip/asteria_mistake_text.h"
 +
 +#include <windows.h>
 +
++#include <array>
 +#include <cstdint>
 +#include <utility>
 +#include <vector>
@@ -66672,6 +66699,34 @@ index 000000000..7dc563a86
 +  // 2 つの聞き方の答えが少しずれていても、動かす量は変わらない。折り返した次の行からも戻る。
 +  EXPECT_EQ(move({91, 52}, {90, 50}), Move(-80, 0));
 +  EXPECT_EQ(move({30, 80}, {30, 80}), Move(-20, -30));
++}
++
++TEST(AsteriaMistakeTextTest, WindowAvoidsEveryLineOfTheText) {
++  using Rect = std::array<LONG, 4>;
++  const RECT document = {0, 0, 800, 600};
++  const auto cover = [](RECT first, RECT last, RECT document, bool vertical) {
++    const RECT r = AsteriaCoverLines(first, last, document, vertical);
++    return Rect{r.left, r.top, r.right, r.bottom};
++  };
++  const RECT first = {500, 100, 520, 120};
++  // 1 行に収まっている文では、今までと同じ。1 文字だけのときも同じ。
++  EXPECT_EQ(cover(first, {700, 100, 720, 120}, document, false),
++            (Rect{500, 100, 520, 120}));
++  EXPECT_EQ(cover(first, first, document, false), (Rect{500, 100, 520, 120}));
++  // 3 行に折り返したら、3 行目の下まで避ける。横の位置は打ち始めのまま。
++  EXPECT_EQ(cover(first, {40, 148, 60, 168}, document, false),
++            (Rect{500, 100, 520, 168}));
++  // 入力欄の下へはみ出した行は、見えないので避けない。
++  EXPECT_EQ(cover(first, {40, 700, 60, 720}, document, false),
++            (Rect{500, 100, 520, 600}));
++  // 入力欄の場所を答えないアプリでは、最後の行まで避ける。
++  EXPECT_EQ(cover(first, {40, 148, 60, 168}, {}, false),
++            (Rect{500, 100, 520, 168}));
++  // 場所がまだ決まっていない文字は、なかったことにする。
++  EXPECT_EQ(cover(first, {}, document, false), (Rect{500, 100, 520, 120}));
++  // 縦書きでは、行は左へ増える。
++  EXPECT_EQ(cover(first, {440, 40, 460, 60}, document, true),
++            (Rect{440, 100, 520, 120}));
 +}
 +
 +}  // namespace
@@ -67687,7 +67742,7 @@ index 7abe4099d..b94461c61 100644
           IDI_DIRECT_NT, IDI_DIRECT},
          {kTipLangBarItemTypeSeparator, 0, 0, 0, 0},
 diff --git a/src/win32/tip/tip_private_context.cc b/src/win32/tip/tip_private_context.cc
-index 7f4581b20..53c1bae63 100644
+index 7f4581b20..4d0734f1f 100644
 --- a/src/win32/tip/tip_private_context.cc
 +++ b/src/win32/tip/tip_private_context.cc
 @@ -32,6 +32,7 @@
@@ -67698,7 +67753,7 @@ index 7f4581b20..53c1bae63 100644
  
  #include "client/client.h"
  #include "client/client_interface.h"
-@@ -61,6 +62,10 @@ class TipPrivateContext::InternalState {
+@@ -61,6 +62,11 @@ class TipPrivateContext::InternalState {
    commands::Output last_output_;
    VirtualKey last_down_key_;
    InputBehavior input_behavior_;
@@ -67706,10 +67761,11 @@ index 7f4581b20..53c1bae63 100644
 +  WPARAM kotori_commit_first_key_ = 0;
 +  WPARAM kotori_tested_key_ = 0;
 +  std::string asteria_asked_text_;
++  AsteriaLines asteria_lines_;
    TipUiElementManager ui_element_manager_;
    VKBackBasedDeleter deleter_;
  };
-@@ -134,6 +139,34 @@ InputBehavior* TipPrivateContext::mutable_input_behavior() {
+@@ -134,6 +140,38 @@ InputBehavior* TipPrivateContext::mutable_input_behavior() {
    return &state_->input_behavior_;
  }
  
@@ -67741,11 +67797,15 @@ index 7f4581b20..53c1bae63 100644
 +  return &state_->asteria_asked_text_;
 +}
 +
++TipPrivateContext::AsteriaLines* TipPrivateContext::mutable_asteria_lines() {
++  return &state_->asteria_lines_;
++}
++
  }  // namespace tsf
  }  // namespace win32
  }  // namespace mozc
 diff --git a/src/win32/tip/tip_private_context.h b/src/win32/tip/tip_private_context.h
-index 13f3b8d69..f86c7d998 100644
+index 13f3b8d69..830505e10 100644
 --- a/src/win32/tip/tip_private_context.h
 +++ b/src/win32/tip/tip_private_context.h
 @@ -33,6 +33,7 @@
@@ -67756,7 +67816,7 @@ index 13f3b8d69..f86c7d998 100644
  
  #include "client/client_interface.h"
  #include "protocol/commands.pb.h"
-@@ -68,6 +69,20 @@ class TipPrivateContext {
+@@ -68,6 +69,26 @@ class TipPrivateContext {
    VirtualKey* mutable_last_down_key();
    const InputBehavior& input_behavior() const;
    InputBehavior* mutable_input_behavior();
@@ -67774,6 +67834,12 @@ index 13f3b8d69..f86c7d998 100644
 +  void set_kotori_tested_key(WPARAM key);
 +  // Asteria: 入力欄に文字の場所を直接たずねるときの、変換中の文(#394)。たずねていなければ空。
 +  std::string* mutable_asteria_asked_text();
++  // Asteria: 打っている文が折り返したときに、候補の窓が避ける行の高さ(#452)。
++  struct AsteriaLines {
++    LONG extra = 0;    // 1 行目のほかに避ける高さ(縦書きでは幅)
++    std::string text;  // 古い入力欄で、場所をたずねたときの文
++  };
++  AsteriaLines* mutable_asteria_lines();
  
   private:
    class InternalState;
@@ -69433,7 +69499,7 @@ index 89a6b8fdc..ca263bc9d 100644
  
  }  // namespace tsf
 diff --git a/src/win32/tip/tip_ui_handler_conventional.cc b/src/win32/tip/tip_ui_handler_conventional.cc
-index abcdf6c03..25846610c 100644
+index abcdf6c03..a1898dfaa 100644
 --- a/src/win32/tip/tip_ui_handler_conventional.cc
 +++ b/src/win32/tip/tip_ui_handler_conventional.cc
 @@ -29,11 +29,13 @@
@@ -69498,7 +69564,7 @@ index abcdf6c03..25846610c 100644
  bool FillVisibility(ITfUIElementMgr* ui_element_manager,
                      TipPrivateContext* private_context,
                      RendererCommand* command) {
-@@ -197,11 +171,69 @@ wil::com_ptr_nothrow<ITfRange> GetSelectionRange(ITfContext* context,
+@@ -197,11 +171,148 @@ wil::com_ptr_nothrow<ITfRange> GetSelectionRange(ITfContext* context,
    return selection_range;
  }
  
@@ -69559,6 +69625,85 @@ index abcdf6c03..25846610c 100644
 +  return false;
 +}
 +
++// Asteria: 変換中の文の最後の文字の場所を、TSF に聞く。
++bool AsteriaGetLastCharRect(ITfContextView* context_view,
++                            TfEditCookie read_cookie,
++                            ITfRange* composition_range, RECT* rect) {
++  wil::com_ptr_nothrow<ITfRange> range;
++  LONG shifted = 0;
++  return SUCCEEDED(composition_range->Clone(&range)) && range &&
++         SUCCEEDED(range->Collapse(read_cookie, TF_ANCHOR_END)) &&
++         SUCCEEDED(range->ShiftStart(read_cookie, -1, &shifted, nullptr)) &&
++         shifted == -1 &&
++         SUCCEEDED(TipRangeUtil::GetTextExt(context_view, read_cookie,
++                                            range.get(), rect, nullptr));
++}
++
++// Asteria: 打っている文が次の行へ折り返しているとき、text_rect(打ち始めの文字の場所)を最後の行まで広げる。候補の窓は、
++// text_rect の下か上に出るので、打っている文に重ならなくなる(#452)。told は、TSF が答えたままの打ち始めの場所。
++void AsteriaCoverTextLines(TipTextService* text_service,
++                           TipPrivateContext* private_context,
++                           ITfContextView* context_view,
++                           TfEditCookie read_cookie,
++                           ITfRange* composition_range, HWND target_window,
++                           const RECT& document_rect, const RECT& told,
++                           bool vertical, RECT* text_rect) {
++  std::string text;
++  for (const Preedit::Segment& segment :
++       private_context->last_output().preedit().segment()) {
++    text += segment.value();
++  }
++  const int length = static_cast<int>(WideCharsLen(text));
++  TipPrivateContext::AsteriaLines* lines =
++      private_context->mutable_asteria_lines();
++
++  const auto find_last = [&](RECT* last) {
++    if (!AsteriaGetLastCharRect(context_view, read_cookie, composition_range,
++                                last)) {
++      return false;
++    }
++    if (length < 2 || last->left != told.left || last->top != told.top) {
++      return true;
++    }
++    // どの文字を聞いても同じ場所を返す、古い入力欄。入力欄に直接たずねる。
++    if (!AsteriaCanAsk(target_window)) {
++      return false;
++    }
++    // 入力欄が文を受け取るのは、この後。受け取った後で、もう一度たずねる。
++    if (lines->text != text &&
++        private_context->mutable_asteria_asked_text()->empty()) {
++      lines->text = text;
++      text_service->PostUIUpdateMessage();
++      return false;
++    }
++    AsteriaAnswers answers;
++    if (!AsteriaAskPositions(target_window, length - 1, &answers)) {
++      return false;
++    }
++    *last = *text_rect;
++    ::OffsetRect(last, answers.focus.x - answers.start.x,
++                 answers.focus.y - answers.start.y);
++    return true;
++  };
++
++  RECT last = {};
++  if (find_last(&last)) {
++    const RECT covered =
++        AsteriaCoverLines(*text_rect, last, document_rect, vertical);
++    lines->extra = vertical ? text_rect->left - covered.left
++                            : covered.bottom - text_rect->bottom;
++    *text_rect = covered;
++    return;
++  }
++  // 最後の文字の場所がまだ決まっていない(Chrome などは、打った後で並べ直す)。並べ直すとまた呼ばれるので、それまでは
++  // 前と同じだけ避ける。1 行ぶんに戻すと、打つたびに窓が上下に動く。
++  if (vertical) {
++    text_rect->left -= lines->extra;
++  } else {
++    text_rect->bottom += lines->extra;
++  }
++}
++
  // This function updates RendererCommand::CharacterPosition to emulate
  // IMM32-based client. Ideally we'd better to define new field for TSF Mozc
  // into which the result of ITfContextView::GetTextExt is stored.
@@ -69569,7 +69714,7 @@ index abcdf6c03..25846610c 100644
                        TfEditCookie read_cookie, bool has_composition,
                        ApplicationInfo* app_info, bool* no_layout) {
    if (private_context == nullptr) {
-@@ -217,7 +249,8 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
+@@ -217,7 +328,8 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
      return false;
    }
  
@@ -69579,7 +69724,7 @@ index abcdf6c03..25846610c 100644
  
    wil::com_ptr_nothrow<ITfRange> range =
        has_composition ? GetCompositionRange(context, read_cookie)
-@@ -238,13 +271,9 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
+@@ -238,13 +350,9 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
    if (FAILED(target_range->Collapse(read_cookie, TF_ANCHOR_START))) {
      return false;
    }
@@ -69596,10 +69741,12 @@ index abcdf6c03..25846610c 100644
      return false;
    }
  
-@@ -273,6 +302,36 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
+@@ -273,6 +381,38 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
      return false;
    }
  
++  const RECT told_rect = text_rect;
++
 +  // Asteria: IMM32 だけの古い入力欄(RichEdit など)では、TSF はどの文字の場所を聞いても同じ場所を返す。
 +  // それは今の文節の場所のことがあるので、入力欄に直接たずねて直す。
 +  const bool converting =
@@ -69633,7 +69780,23 @@ index abcdf6c03..25846610c 100644
    RendererCommand::CharacterPosition* composition_target =
        app_info->mutable_composition_target();
    composition_target->set_position(0);
-@@ -345,7 +404,7 @@ void UpdateCommand(TipTextService* text_service, ITfContext* context,
+@@ -283,6 +423,15 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
+     composition_target->set_vertical_writing(vertical_writing);
+   }
+ 
++  if (has_composition) {
++    AsteriaCoverTextLines(text_service, private_context, context_view.get(),
++                          read_cookie, range.get(), target_window,
++                          document_rect, told_rect, vertical_writing,
++                          &text_rect);
++  } else {
++    *private_context->mutable_asteria_lines() = {};
++  }
++
+   RendererCommand::Point* point = composition_target->mutable_top_left();
+   if (vertical_writing) {
+     // [Vertical Writing]
+@@ -345,7 +494,7 @@ void UpdateCommand(TipTextService* text_service, ITfContext* context,
    DCHECK(ui_element_manager);
    FillVisibility(ui_element_manager.get(), private_context, command);
    FillWindowHandle(context, app_info);
