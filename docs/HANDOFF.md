@@ -12,6 +12,8 @@
   ([記録](verification/candidate-below-wrapped-text-20261229.md))。v5.18.2 で出した。報告者への返事は、文を利用者に見せてから。
 - [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。進め方と見せ方は利用者と決めた(1 文ずつ順に開き、終わりに小さな札を出す)。
   MultiType を先に出すことになったので、v5.20.0 より後で出す。
+- **小文字で打ったふつうの英単語が、全部大文字になることがある**(v5.18.2 からある。「konomenuha」が「このMENUは」、「bag」が「BAG」、「nice」が「NICE」)。`mixed.rs` の
+  `EnglishWords::get` が、`english.dat` でいちばん多い表記をそのまま使うため(「File」だけは「file」に戻している)。直したら、変換の前後比較が要る。
 - 待つ間に押したキーの途中の直し(下の「まだ直していないこと」)。
 - 公開と main のビルドが、辞書の元のファイルを配る GitHub の混雑(503)で、始めてすぐ失敗することがあった(12/25〜26 に 4 回)。間を空けてやり直すようにした
   ([PR 433](https://github.com/aruiki/Asteria-Japanese-IME/pull/433)、`mozc/tools/retry_open.py`)。それでも落ちたら、実行をやり直せば通る。

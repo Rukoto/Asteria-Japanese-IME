@@ -65287,7 +65287,7 @@ index 4d3669e06..d436673f7 100644
  
  }  // namespace session
 diff --git a/src/session/session_test.cc b/src/session/session_test.cc
-index 012d822a5..9265d8f76 100644
+index 012d822a5..f8520e9d3 100644
 --- a/src/session/session_test.cc
 +++ b/src/session/session_test.cc
 @@ -27,8 +27,12 @@
@@ -65807,7 +65807,7 @@ index 012d822a5..9265d8f76 100644
  TEST_F(SessionTest, MakeSureIMEOn) {
    MockEngine engine;
    std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
-@@ -10494,5 +10718,1645 @@ TEST_F(SessionTest, MultiSegmentSelectionCancel) {
+@@ -10494,5 +10718,1647 @@ TEST_F(SessionTest, MultiSegmentSelectionCancel) {
              "わたしのなまえはなかのです");
  }
  
@@ -67320,6 +67320,8 @@ index 012d822a5..9265d8f76 100644
 +  void SetMultiType(bool on) {
 +    auto config = std::make_shared<config::Config>(config::ConfigHandler::DefaultConfig());
 +    config->set_asteria_switchless(on);
++    // AI を使わない(試験をする PC に Asteria が入っていると、その AI が答えて結果が変わる)。
++    config->set_kotori_lm_enabled(false);
 +    session_->SetConfig(config);
 +  }
 +
