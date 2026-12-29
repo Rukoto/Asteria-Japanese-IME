@@ -35196,7 +35196,7 @@ index 000000000..2329568d5
 +.recent-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 diff --git a/src/gui/config_dialog/web/settings.js b/src/gui/config_dialog/web/settings.js
 new file mode 100644
-index 000000000..1e20cf969
+index 000000000..6a892ad81
 --- /dev/null
 +++ b/src/gui/config_dialog/web/settings.js
 @@ -0,0 +1,1389 @@
@@ -35557,7 +35557,7 @@ index 000000000..1e20cf969
 +        },
 +        {
 +          title: 'お知らせ', items: [
-+            { type: 'env', key: 'supportReminder', label: '使い方のふりかえりと、応援のお願いを出す', desc: '画面の右下に小さな窓で出します。使い始めて 3 日後と 14 日後、その後は 30 日ごとです。' },
++            { type: 'env', key: 'supportReminder', label: '使い方のふりかえりと、応援のお願いを出す', desc: '画面の右下に小さな窓で出します。使い始めて 3 日後と 14 日後、その後は 2 週間ごとです。「応援する」を押すと、次は 90 日後になります。' },
 +          ],
 +        },
 +        {
@@ -36678,7 +36678,7 @@ index 1c4726b0c..484911f2f 100644
 +)
 diff --git a/src/gui/tool/kotori_support_reminder.cc b/src/gui/tool/kotori_support_reminder.cc
 new file mode 100644
-index 000000000..759ab2103
+index 000000000..6c51f8b04
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.cc
 @@ -0,0 +1,349 @@
@@ -36792,7 +36792,7 @@ index 000000000..759ab2103
 +    const qint64 first = settings_.value("first_use_utc", now).toLongLong();
 +    return Defer(std::max(first + kSupportMoneyDelay, now + 7 * kSupportDay));
 +  }
-+  return Defer(now + kSupportInterval);
++  return Defer(now + (action == SupportAction::kStar ? kSupportAfterStar : kSupportAfterLater));
 +}
 +
 +QUrl SupportActionUrl(SupportAction action, const SupportUsage &usage) {
@@ -37033,17 +37033,17 @@ index 000000000..759ab2103
 +}
 diff --git a/src/gui/tool/kotori_support_reminder.h b/src/gui/tool/kotori_support_reminder.h
 new file mode 100644
-index 000000000..f0a637daf
+index 000000000..0746a424c
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.h
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,83 @@
 +// Asteria: 使い方のふりかえりと、応援のお願い(docs/adr/0113)。
 +//
 +// 使った人の数字(変換した回数など)と応援のボタンを、画面の隅の窓に出す。Windows の通知は使わない。
 +// 音がなく数秒で消えるので気づきにくく、Windows で通知を切っている人には届かない。
 +//
 +// - 使い始めて 3 日後に 1 回だけ、GitHub の Star を頼む。
-+// - 14 日たち、1,000 回変換した人に、開発の応援を頼む。その後は 30 日ごと。
++// - 14 日たち、1,000 回変換した人に、開発の応援を頼む。× なら 2 週間後、Star なら 30 日後、応援のページを開いたら 90 日後に、また頼む。
 +// - ほとんど使っていない人には頼まない。設定か窓の「今後は表示しない」で止めた人には出さない。
 +// - 数字はこの PC の中の記録から出す。どこへも送らない。
 +#ifndef MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
@@ -37060,9 +37060,11 @@ index 000000000..f0a637daf
 +inline constexpr qint64 kSupportDay = 24 * 60 * 60;
 +inline constexpr qint64 kSupportStarDelay = 3 * kSupportDay;
 +inline constexpr qint64 kSupportMoneyDelay = 14 * kSupportDay;
-+inline constexpr qint64 kSupportInterval = 30 * kSupportDay;
-+// 応援のページを開いた人には、半年頼まない。応援したかどうかは、アプリからは分からない。
-+inline constexpr qint64 kSupportAfterOpened = 180 * kSupportDay;
++// × で閉じた人には 2 週間後、GitHub Star を押した人には 30 日後に、また頼む。
++inline constexpr qint64 kSupportAfterLater = 14 * kSupportDay;
++inline constexpr qint64 kSupportAfterStar = 30 * kSupportDay;
++// 応援のページを開いた人には、3 か月頼まない。応援したかどうかは、アプリからは分からない。
++inline constexpr qint64 kSupportAfterOpened = 90 * kSupportDay;
 +// 答えないまま電源を切ったら、次の日にまた出す。まだあまり使っていなければ、3 日後に見直す。
 +inline constexpr qint64 kSupportUnanswered = kSupportDay;
 +inline constexpr qint64 kSupportRecheck = 3 * kSupportDay;
@@ -37120,7 +37122,7 @@ index 000000000..f0a637daf
 +#endif  // MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
 diff --git a/src/gui/tool/kotori_support_reminder_test.cc b/src/gui/tool/kotori_support_reminder_test.cc
 new file mode 100644
-index 000000000..23a2ce794
+index 000000000..053439082
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder_test.cc
 @@ -0,0 +1,272 @@
@@ -37190,9 +37192,9 @@ index 000000000..23a2ce794
 +  const struct {
 +    SupportAction action;
 +    int days;
-+  } cases[] = {{SupportAction::kLater, 30},
++  } cases[] = {{SupportAction::kLater, 14},
 +               {SupportAction::kStar, 30},
-+               {SupportAction::kSupport, 180}};
++               {SupportAction::kSupport, 90}};
 +  for (const auto &c : cases) {
 +    QFile::remove(Path());
 +    WriteOldFile(kStart);
@@ -37209,15 +37211,15 @@ index 000000000..23a2ce794
 +  }
 +}
 +
-+// 最初の窓で開発の応援まで進んだ人にも、半年頼まない。
++// 最初の窓で開発の応援まで進んだ人にも、3 か月頼まない。
 +TEST_F(SupportReminderTest, SupportFromTheFirstWindow) {
 +  SupportReminderState state(Path());
 +  state.Due(kStart, Used(0));
 +  const qint64 third = kStart + 3 * kSupportDay;
 +  ASSERT_EQ(state.Due(third, Used(3000)), SupportAsk::kStar);
 +  ASSERT_TRUE(state.Answer(SupportAsk::kStar, SupportAction::kSupport, third, Used(3000)));
-+  EXPECT_EQ(state.Due(third + 180 * kSupportDay - 1, Used(9000)), SupportAsk::kNone);
-+  EXPECT_EQ(state.Due(third + 180 * kSupportDay, Used(9000)), SupportAsk::kMoney);
++  EXPECT_EQ(state.Due(third + 90 * kSupportDay - 1, Used(9000)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(third + 90 * kSupportDay, Used(9000)), SupportAsk::kMoney);
 +}
 +
 +// 前の版から使っている人は、使い始めた日が分からないので、変換した回数で決める。前に決めた日までは出さない。
