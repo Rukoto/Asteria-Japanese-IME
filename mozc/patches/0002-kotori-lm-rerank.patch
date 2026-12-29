@@ -36706,10 +36706,10 @@ index 1c4726b0c..484911f2f 100644
 +)
 diff --git a/src/gui/tool/kotori_support_reminder.cc b/src/gui/tool/kotori_support_reminder.cc
 new file mode 100644
-index 000000000..349d89e8c
+index 000000000..759ab2103
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.cc
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,349 @@
 +// Asteria: 使い方のふりかえりと、応援のお願い(kotori_support_reminder.h)。
 +#include "gui/tool/kotori_support_reminder.h"
 +
@@ -36721,6 +36721,7 @@ index 000000000..349d89e8c
 +#include <QTimer>
 +#include <QUrlQuery>
 +#include <algorithm>
++#include <iterator>
 +#include <memory>
 +
 +#include "base/process_mutex.h"
@@ -36922,8 +36923,27 @@ index 000000000..349d89e8c
 +  UINT32 length = 0;
 +  return ::GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE;
 +}
++// 前にある窓が、枠もなく画面の全体を覆っているか。デスクトップは数えない。
++bool FrontCoversScreen() {
++  const HWND front = ::GetForegroundWindow();
++  if (front == nullptr || front == ::GetShellWindow()) return false;
++  wchar_t name[16] = {};
++  ::GetClassNameW(front, name, static_cast<int>(std::size(name)));
++  if (wcscmp(name, L"Progman") == 0 || wcscmp(name, L"WorkerW") == 0) return false;
++  // タスクバーを隠している PC では、ふつうに広げた窓も画面の全体を覆う。題の帯があれば全画面ではない。
++  if ((::GetWindowLongW(front, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
++  MONITORINFO monitor = {sizeof(MONITORINFO)};
++  RECT window = {}, both = {};
++  return ::GetWindowRect(front, &window) &&
++         ::GetMonitorInfoW(::MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &monitor) &&
++         ::IntersectRect(&both, &window, &monitor.rcMonitor) &&
++         ::EqualRect(&both, &monitor.rcMonitor);
++}
++
 +// 全画面のアプリ(ゲーム・動画・発表)が前にあるか。分からなければ、あるとみなす。
 +bool FullScreenApp() {
++  // Windows は、使い始めの 1 時間などの「静かにする時間」には、全画面かどうかを答えない。窓も自分で見る。
++  if (FrontCoversScreen()) return true;
 +  QUERY_USER_NOTIFICATION_STATE state = QUNS_BUSY;
 +  if (FAILED(::SHQueryUserNotificationState(&state))) return true;
 +  return state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN ||
@@ -37406,10 +37426,10 @@ index 000000000..23a2ce794
 +}  // namespace mozc::gui
 diff --git a/src/gui/tool/kotori_support_window.cc b/src/gui/tool/kotori_support_window.cc
 new file mode 100644
-index 000000000..e35247b26
+index 000000000..8f8be2c8a
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_window.cc
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,453 @@
 +// Asteria: 使った人の数字と、応援のボタンを出す窓(kotori_support_window.h)。
 +#include "gui/tool/kotori_support_window.h"
 +
@@ -37818,6 +37838,7 @@ index 000000000..e35247b26
 +  move(place + QPoint(28, 0));
 +  show();
 +  Animate(this, 420, [this, place](qreal t) {
++    if (!isEnabled()) return;  // もう消えていくところ
 +    move(place + QPoint(qRound(28 * (1 - QEasingCurve(QEasingCurve::OutQuint).valueForProgress(t))), 0));
 +    setWindowOpacity(qMin(1.0, t * 2));
 +  });
