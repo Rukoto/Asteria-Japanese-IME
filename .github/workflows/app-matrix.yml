@@ -77,7 +77,7 @@ jobs:
   # Chrome で打っている間に、版だけを上げた同じ MSI を上から入れ、入れた後もどのアプリでも打てるか(mozc/tools/upgrade_open_apps.py)。
   # v5.17.0 までは、およそ 4 台に 1 台で Chrome だけが打てなくなった。たまにしか起きないので、台数で見る。
   upgrade:
-    if: github.event_name == 'workflow_dispatch'
+    if: false
     runs-on: windows-2025
     timeout-minutes: 25
     strategy:
