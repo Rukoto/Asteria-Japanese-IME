@@ -6,8 +6,8 @@
   作って `publish` する。不具合の報告があれば `sign_update.py stop`。
   #371 と #394 には、直したことを返事した。
   **`update.txt` は二度と置かない。** v5.13.0〜v5.15.0 の更新役が読んで、画面なしに入れてしまう。
-- [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)の続き。なぜ疑われたかは
-  確かめていない。報告者の返事を待っている。コード署名は、申し込みが利用者の名前でしかできないので、まだ何もしていない。
+- [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)は、12/30 に閉じた
+  (利用者の指示。疑われた自動更新は v5.16.0 でなくし、その後の報告がない)。なぜ疑われたかと、今の版がどう判定されるかは確かめていない。コード署名は、申し込みが利用者の名前でしかできないので、まだ何もしていない。
 - [452 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/452)(折り返した文に候補の窓が重なる)を直した。10 種類の入力欄で確かめた
   ([記録](verification/candidate-below-wrapped-text-20261229.md))。次の版で出し、報告者に返事する(文は利用者の了解を取ってから)。
 - [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。進め方と見せ方は利用者と決めた(1 文ずつ順に開き、終わりに小さな札を出す)。
@@ -22,6 +22,18 @@
 公開の前にすること: `mozc/tools/ab_suite.py` で判定用の組を 1 回だけ流して前の版と比べる(どちらの版も `setup_mozc_tree.ps1 -Snapshot` で
 作り直す。12/24 までにこの道具で保存した版には、製品の名前の辞書が入っていない)→ 最後の MSI でアプリの表(「App matrix」。Chrome で打っている間の更新も、同じ実行の中で 16 台で試す)→
 Sandbox で前の版からの更新 → 公開の文は、その版で変わったことだけを書き、前の版の節は `docs/CHANGELOG.md` へ移す(#389)。
+
+**v5.18.2(2026-12-30)**: 確かめた結果は [release-v5182](verification/release-v5182-20261230.md)。
+- **折り返した文に候補の窓が重ならないようにした**(#452、REQ-10-7、[記録](verification/candidate-below-wrapped-text-20261229.md))。先頭の行から最後の行までを、
+  避ける場所として渡す(`src/win32/tip/tip_ui_handler_conventional.cc` の `AsteriaCoverTextLines`)。
+- **応援のお願いを、Windows の通知から、画面の右下に自分で描く窓に変えた**([ADR 0113](adr/0113-recap-window.md)、[記録](verification/recap-window-20261229.md))。
+  「応援する」は `https://stemstudio.dev/asteria/support?from=app` だけを開く(`src/gui/tool/kotori_support_window.cc`・`kotori_support_reminder.cc`)。
+- **打ち間違いの補正を切る設定をなくし、いつも補正する**(利用者の判断、[ADR 0114](adr/0114-always-fix-typos.md))。前の版でオフにして保存した設定も読まない。
+  README の設定画面の画像(`docs/images/settings.png`)と、その説明には、なくしたスイッチが残っている。差し替えは利用者に見せてから。
+
+**v5.18.2 の次に出すもの**:
+- **二重敬語の直し方が「たい」「ながら」などの前で崩れるのを直した**(#459、REQ-9-7、[記録](verification/double-honorific-forms-20261230.md))。「おっしゃられたい」を
+  「おっしゃったい」にしていた。くださられる・見れよう・検討ささせて なども見つける。
 
 **v5.18.1(2026-12-29)**: CI で作った MSI は 5.18.6685.100。下の 1 つだけを v5.18.0 に足した(利用者の判断、12/29)。確かめた結果は
 [release-v5181](verification/release-v5181-20261229.md)。利用者の PC にはまだ入れていない。
