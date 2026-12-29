@@ -26,7 +26,7 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose">不具合・誤変換の報告</a>
   &nbsp;·&nbsp;
-  <a href="#応援する">応援する</a>
+  <a href="https://stemstudio.dev/asteria/support?from=readme">応援する</a>
 </p>
 
 <br>
@@ -223,17 +223,7 @@ AI も辞書も PC の中にあります。変換にインターネットは使�
 
 ## 応援する
 
-Asteria は、1 人で作っている無料の日本語入力です。**応援してもしなくても、使える機能は同じです。** 応援は、毎月 20 ドルかかる AI の利用料と、開発を続ける費用に使います。
-
-| 応援の方法 | 金額 | 支払い方法 |
-| --- | --- | --- |
-| **[カードで応援する](https://ofuse.me/o?uid=247227)**（OFUSE） | 100 円から | クレジットカード |
-| **[PayPay で応援する](https://note.com/modern_thyme4487/n/ndcd8e5ccd574)**（note） | 300 円 | PayPay、クレジットカード、Amazon Pay |
-| **[毎月応援する](https://note.com/modern_thyme4487/membership)**（note） | 毎月 300 円から | PayPay、クレジットカード |
-
-上の 2 つは 1 回だけの支払いで、会員登録はいりません。毎月の応援には会員登録が必要で、いつでもやめられます。希望する方のお名前は、公式サイトの [応援のページ](https://stemstudio.dev/asteria/support?from=readme) に載せます。
-
-お金を使わない応援も、大きな力になります。GitHub の Star を付けたり、[誤変換や不具合を知らせたり](https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose) していただけると助かります。
+Asteria は 1 人で作っています。よければ、[開発を応援するページ](https://stemstudio.dev/asteria/support?from=readme) をご覧ください。応援してもしなくても、使える機能は同じです。
 
 <br>
 
