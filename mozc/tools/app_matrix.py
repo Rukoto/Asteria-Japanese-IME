@@ -335,7 +335,10 @@ class Terminal(Console):
                                       str(self.out / "ConsoleHost.exe"), "console", self.marker, str(self.file)])
 
     def close(self):
-        subprocess.run(["taskkill", "/F", "/IM", "WindowsTerminal.exe"], capture_output=True)
+        # GitHub の Windows では、試験を動かしている窓も Windows Terminal。全部を終わらせると、試験ごと止まる。
+        if self.hwnd:
+            self.d.u.PostMessageW(self.hwnd, 0x10, 0, 0)  # WM_CLOSE
+            wait(lambda: not self.d.u.IsWindow(self.hwnd), 5, 0.1)
 
 
 class VSCode(App):
