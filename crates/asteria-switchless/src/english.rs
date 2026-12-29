@@ -28,6 +28,23 @@ pub fn is_common(word: &str) -> bool {
     COMMON.split(' ').any(|w| w == word)
 }
 
+/// 小文字で打っても、英文の始まりとみなす語。日本語の文で名詞のように使う語(「line」「test」「fix」)は入れない
+/// (自分たちで書き出したもの)。
+const OPENERS: &str = "\
+    a add all also an and any are as at because but by can could did do does for from get give go good had has have \
+    he hello her here hi his how i if in is it its just keep let like make many maybe may my need never no not now of oh \
+    on one or our please put remove see she should so some sorry sure take thank thanks that the their then there these \
+    they this those to try use very was we were what when where which while who why will with would yes yet you your \
+    ";
+
+/// `typed`(打ったまま)を行の始めに打ったら、英文の始まりか。大文字を入れて打った語(MultiType がオフでも、Space は空白になる)、
+/// 縮めた語(「let's」)、英文を始める語。
+pub fn opens_sentence(typed: &str) -> bool {
+    let word = typed.trim_end_matches(|c: char| c.is_ascii_punctuation());
+    word.contains(|c: char| c.is_ascii_uppercase() || c == '\'')
+        || OPENERS.split(' ').any(|w| w == word)
+}
+
 /// 英単語(小文字の綴り)と、日本語の文章に出た回数。
 #[derive(Debug, Default)]
 pub struct EnglishTable {

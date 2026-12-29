@@ -10,7 +10,7 @@ use std::sync::Arc;
 use asteria_composer::RomajiTable;
 use asteria_dict::Dictionary;
 
-use crate::english::{is_common, EnglishTable};
+use crate::english::{is_common, opens_sentence, EnglishTable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
@@ -240,8 +240,14 @@ impl Splitter<'_> {
     }
 
     /// Space を、変換ではなく英単語の区切りとみなすか。日本語の続きに打った英単語は、ふつうに変換する(「昨日club」)。
+    /// 行の始めの 1 語は、英文の始まりと分かるときだけ区切りにする。「github」の後は、日本語が続くことが多い(「githubに」)。
     pub fn space_ends_word(&self, keys: &str, left: &str) -> bool {
-        Before::of(left) != Before::Japanese && self.split(keys, left, true).all_english()
+        let english = match Before::of(left) {
+            Before::Japanese => false,
+            Before::English(_) => true,
+            Before::Nothing => opens_sentence(keys) || ends_in_english(left),
+        };
+        english && self.split(keys, left, true).all_english()
     }
 
     fn best(
@@ -545,6 +551,12 @@ pub(crate) fn shortened(keys: &str, at: usize, word: &str) -> bool {
         && keys[..at]
             .strip_suffix('\'')
             .is_some_and(|before| before.ends_with(|c: char| c.is_ascii_alphabetic()))
+}
+
+/// 前の行が英文か。
+pub(crate) fn ends_in_english(left: &str) -> bool {
+    let line = left.lines().rev().find(|l| !l.trim().is_empty());
+    line.is_some_and(|l| l.is_ascii() && l.trim().contains(' '))
 }
 
 /// 「ca」「cu」「co」の数。

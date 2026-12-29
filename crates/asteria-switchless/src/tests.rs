@@ -62,3 +62,17 @@ fn finds_addresses_and_shortened_words() {
     assert!(!shortened("'t", 1, "t"));
     assert!(!shortened("don't", 0, "don"));
 }
+
+#[test]
+fn space_after_the_first_word_depends_on_the_word() {
+    use crate::{english::opens_sentence, split::ends_in_english};
+    for word in ["She", "Fix", "GitHub", "I", "i", "thanks", "let's", "Yes,"] {
+        assert!(opens_sentence(word), "{word}");
+    }
+    for word in ["github", "line", "test"] {
+        assert!(!opens_sentence(word), "{word}");
+    }
+    assert!(ends_in_english("I have a pen.\n"));
+    assert!(!ends_in_english("今日は晴れ。\n"));
+    assert!(!ends_in_english(""));
+}
