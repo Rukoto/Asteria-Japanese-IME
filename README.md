@@ -60,13 +60,25 @@ Asteria（アステリア）は、その快適さを **Windows のすべての�
 
 Asteria は、LLM が前の文まで読んでから最初の候補を決めます。Space を何度も押したり、候補の一覧を眺めたりする時間が減ります。
 
+## 11 の IME で比べた精度
+
+<p align="center">
+  <img src="docs/images/ime-accuracy-scatter.png" alt="11 の IME の正解率の散布図。横はふつうの文、縦は名前・専門用語・数字の多い文。Asteria（GPU）は 98.8% と 98.0% で右上、Meltype・TEKITO・shunti IME がその近く、Microsoft IME・Copilot Keyboard・Beki IME が中ほど、Google 日本語入力・Sweet IME がその下、Mozkey と Mozc が左下にある" width="100%">
+</p>
+
+IME の精度を測る公開の問題集「<a href="https://github.com/Capitata-dev/ime-benchmark-system">IME Benchmark system</a>」の、日本語の文 1099問での結果です。
+右にあるほどふつうの文に、上にあるほど名前・専門用語・数字の多い文に強い IME です。Asteria は、ふつうの文で **98.8%**、名前・専門用語・数字の多い文で **98.0%** でした。
+
+<sub>Space で最初に出た変換が正しかった割合。目盛りは 0% から始まっていません。Asteria 5.18.1 は、開発者が GPU（RTX 3060）のある PC で 2026年12月29日に測定。GPU のない PC では、この問題集で測っていません。
+正誤の判定を待っている出力は、不正解として数えています。ほかの IME の数字は、問題集の公開結果（Capitata、CC BY 4.0）から。英単語が混じる文は含みません（打ち方によって 1位か 2位）。<a href="docs/verification/ime-benchmark-system-20261229.md">測り方と全結果</a></sub>
+
 ## 前の文で決まる同音語に強い
 
 <p align="center">
   <img src="docs/images/pv-context.jpg" alt="同じローマ字「すぐにかいとうする」でも、前の文が「冷凍のピザを買った。」なら「すぐに解凍する」、「メールで質問が届いた。」なら「すぐに回答する」になる" width="100%">
 </p>
 
-同じ PC・同じ打ち方で、調整に使っていない問題を変換し、Space で出た最初の候補が正しかった割合を比べました。
+上の 11 の IME の比較とは別の問題での結果です。同じ PC・同じ打ち方で、調整に使っていない問題を変換し、Space で出た最初の候補が正しかった割合を比べました。
 
 | | Asteria | Google日本語入力 | Microsoft IME |
 | --- | ---: | ---: | ---: |
