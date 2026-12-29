@@ -34089,10 +34089,10 @@ index 000000000..40ffc07f0
 +}  // namespace mozc
 diff --git a/src/gui/config_dialog/kotori_web_settings.h b/src/gui/config_dialog/kotori_web_settings.h
 new file mode 100644
-index 000000000..c1da37975
+index 000000000..bb200263c
 --- /dev/null
 +++ b/src/gui/config_dialog/kotori_web_settings.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,82 @@
 +// Copyright 2026, Asteria contributors (BSD-3-Clause, same as Mozc)
 +// HTML で作った設定画面を、Edge の表示部品(WebView2)で開く窓(docs/adr/0084)。
 +//
@@ -34125,6 +34125,8 @@ index 000000000..c1da37975
 + public:
 +  // この PC で WebView2 の実行環境が使えるか。
 +  static bool Available();
++  // 設定の asteria_settings_theme と Windows の明るさから、明るい配色にするか。応援のお願いの窓でも使う。
++  static bool InitialLight();
 +
 +  // on_failure: WebView2 を作れなかったとき(窓を閉じる前に)呼ぶ。今までの設定画面を開くのに使う。
 +  explicit KotoriWebSettingsWindow(std::function<void()> on_failure);
@@ -34160,9 +34162,6 @@ index 000000000..c1da37975
 +  void Dispatch(const QString &message);
 +  void Reply(int id, const QJsonObject &result);
 +  void ApplyTheme();
-+  // 設定の asteria_settings_theme と Windows の明るさから、明るい配色にするか。
-+  static bool InitialLight();
-+
 +  std::function<void()> on_failure_;
 +  std::unique_ptr<client::ClientInterface> client_;
 +  std::unique_ptr<KotoriSettingsBridge> bridge_;
@@ -36640,7 +36639,7 @@ index 389e999bc..253e207ae 100644
  
    if (!window.IsAvailable()) {
 diff --git a/src/gui/tool/BUILD.bazel b/src/gui/tool/BUILD.bazel
-index 1c4726b0c..5ed423d7c 100644
+index 1c4726b0c..484911f2f 100644
 --- a/src/gui/tool/BUILD.bazel
 +++ b/src/gui/tool/BUILD.bazel
 @@ -31,6 +31,7 @@ load(
@@ -36651,7 +36650,7 @@ index 1c4726b0c..5ed423d7c 100644
      "mozc_select",
      "mozc_win32_cc_prod_binary",
      "mozc_win32_resource_from_template",
-@@ -58,16 +59,22 @@ mozc_cc_library(
+@@ -58,20 +59,27 @@ mozc_cc_library(
  
  mozc_cc_qt_library(
      name = "mozc_tool_lib",
@@ -36674,7 +36673,12 @@ index 1c4726b0c..5ed423d7c 100644
          "//base:run_level",
          "//base:system_util",
          "//base:util",
-@@ -115,6 +122,10 @@ mozc_win32_resource_from_template(
+         "//base:version",
++        "//config:config_handler",
+         "//gui/about_dialog",
+         "//gui/administration_dialog",
+         "//gui/base:gui_base",
+@@ -115,6 +123,10 @@ mozc_win32_resource_from_template(
      manifests = [
          "mozc_tool.exe.manifest",
      ],
@@ -36685,7 +36689,7 @@ index 1c4726b0c..5ed423d7c 100644
      tags = MOZC_TAGS.WIN_ONLY,
      target_compatible_with = ["@platforms//os:windows"],
  )
-@@ -159,3 +170,14 @@ mozc_macos_qt_application(
+@@ -159,3 +171,14 @@ mozc_macos_qt_application(
      bundle_name = BRANDING + "Prelauncher",
      deps = [":mozc_tool_main_lib"],
  )
@@ -36702,10 +36706,10 @@ index 1c4726b0c..5ed423d7c 100644
 +)
 diff --git a/src/gui/tool/kotori_support_reminder.cc b/src/gui/tool/kotori_support_reminder.cc
 new file mode 100644
-index 000000000..38d392b65
+index 000000000..349d89e8c
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.cc
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,329 @@
 +// Asteria: 使い方のふりかえりと、応援のお願い(kotori_support_reminder.h)。
 +#include "gui/tool/kotori_support_reminder.h"
 +
@@ -36721,7 +36725,9 @@ index 000000000..38d392b65
 +
 +#include "base/process_mutex.h"
 +#include "base/system_util.h"
++#include "config/config_handler.h"
 +#include "gui/config_dialog/kotori_settings_data.h"
++#include "gui/config_dialog/kotori_web_settings.h"
 +#include "gui/tool/kotori_support_window.h"
 +
 +#ifdef _WIN32
@@ -36969,10 +36975,12 @@ index 000000000..38d392b65
 +
 +  const auto close = [&] {
 +    showing.stop();
-+    window->hide();
-+    window.release()->deleteLater();
-+    if (!state.Enabled()) return app.quit();
-+    waiting.start(kHour);
++    if (!state.Enabled()) {
++      QObject::connect(window.get(), &QObject::destroyed, &app, &QCoreApplication::quit);
++    } else {
++      waiting.start(kHour);
++    }
++    window.release()->Dismiss();
 +  };
 +  QObject::connect(&showing, &QTimer::timeout, &app, [&] {
 +    if (window == nullptr) return;
@@ -36993,8 +37001,10 @@ index 000000000..38d392b65
 +    if (!HandsOff() || !DesktopUsable() || FullScreenApp()) return;
 +    if (!state.MarkShown(now)) return app.quit();
 +    waiting.stop();
++    mozc::config::ConfigHandler::Reload();  // 配色を変えた後かもしれない
 +    window = std::make_unique<mozc::gui::SupportWindow>(
-+        ask, usage, [&, ask, usage](SupportAction action) {
++        ask, usage, mozc::gui::SupportWindowColors(mozc::gui::KotoriWebSettingsWindow::InitialLight()),
++        [&, ask, usage](SupportAction action) {
 +          const QUrl url = mozc::gui::SupportActionUrl(action, usage);
 +          if (!url.isEmpty() && !QDesktopServices::openUrl(url)) return;
 +          state.Answer(ask, action, QDateTime::currentSecsSinceEpoch(), usage);
@@ -37031,7 +37041,7 @@ index 000000000..38d392b65
 +}
 diff --git a/src/gui/tool/kotori_support_reminder.h b/src/gui/tool/kotori_support_reminder.h
 new file mode 100644
-index 000000000..108e81a26
+index 000000000..f0a637daf
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.h
 @@ -0,0 +1,81 @@
@@ -37042,7 +37052,7 @@ index 000000000..108e81a26
 +//
 +// - 使い始めて 3 日後に 1 回だけ、GitHub の Star を頼む。
 +// - 14 日たち、1,000 回変換した人に、開発の応援を頼む。その後は 30 日ごと。
-+// - ほとんど使っていない人には頼まない。設定か窓の「今後は出さない」で止めた人には出さない。
++// - ほとんど使っていない人には頼まない。設定か窓の「今後は表示しない」で止めた人には出さない。
 +// - 数字はこの PC の中の記録から出す。どこへも送らない。
 +#ifndef MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
 +#define MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
@@ -37118,19 +37128,17 @@ index 000000000..108e81a26
 +#endif  // MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
 diff --git a/src/gui/tool/kotori_support_reminder_test.cc b/src/gui/tool/kotori_support_reminder_test.cc
 new file mode 100644
-index 000000000..c68a6d1e1
+index 000000000..23a2ce794
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder_test.cc
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,272 @@
 +// Asteria: 応援のお願いを、いつ、誰に、どんな文で出すか(docs/adr/0113)。
 +#include "gui/tool/kotori_support_reminder.h"
 +
 +#include <QApplication>
 +#include <QFile>
-+#include <QFrame>
-+#include <QLabel>
++#include <QAbstractButton>
 +#include <QPixmap>
-+#include <QPushButton>
 +#include <QTemporaryDir>
 +#include <algorithm>
 +#include <vector>
@@ -37348,12 +37356,12 @@ index 000000000..c68a6d1e1
 +
 +TEST_F(SupportWindowTest, EveryButtonAnswersAndFocusIsNotTaken) {
 +  std::vector<SupportAction> pressed;
-+  SupportWindow window(SupportAsk::kMoney, Used(15298), [&](SupportAction action) { pressed.push_back(action); });
++  SupportWindow window(SupportAsk::kMoney, Used(15298), SupportWindowColors(true), [&](SupportAction action) { pressed.push_back(action); });
 +  EXPECT_TRUE(window.windowFlags() & Qt::WindowDoesNotAcceptFocus);
 +  EXPECT_TRUE(window.windowFlags() & Qt::WindowStaysOnTopHint);
 +  EXPECT_TRUE(window.testAttribute(Qt::WA_ShowWithoutActivating));
-+  for (QPushButton *button : window.findChildren<QPushButton *>()) button->click();
-+  // ×(あとで)・応援する・Star・X・今後は出さない。断るボタンは、いつもある。
++  for (QAbstractButton *button : window.findChildren<QAbstractButton *>()) button->click();
++  // ×(あとで)・応援する・Star・X・今後は表示しない。断るボタンは、いつもある。
 +  const std::vector<SupportAction> expected = {SupportAction::kLater, SupportAction::kSupport, SupportAction::kStar,
 +                                               SupportAction::kShare, SupportAction::kStop};
 +  EXPECT_EQ(pressed, expected);
@@ -37370,24 +37378,23 @@ index 000000000..c68a6d1e1
 +    const char *name;
 +    SupportAsk ask;
 +    qint64 conversions;
-+  } cases[] = {{"star", SupportAsk::kStar, 812}, {"money", SupportAsk::kMoney, 15298}, {"most", SupportAsk::kMoney, 999999}};
++    bool light;
++  } cases[] = {{"star", SupportAsk::kStar, 812, true},
++               {"money", SupportAsk::kMoney, 15298, true},
++               {"money-dark", SupportAsk::kMoney, 15298, false},
++               {"most", SupportAsk::kMoney, 999999, false}};
 +  for (const auto &c : cases) {
-+    SupportWindow window(c.ask, Used(c.conversions), [](SupportAction) {});
++    SupportWindow window(c.ask, Used(c.conversions), SupportWindowColors(c.light), [](SupportAction) {});
 +    const QPixmap picture = window.grab();  // 中の部品の並びも決まる
-+    std::vector<QWidget *> numbers, buttons;
-+    for (QFrame *tile : window.findChildren<QFrame *>(QStringLiteral("tile"))) numbers.push_back(tile);
-+    for (QPushButton *button : window.findChildren<QPushButton *>()) {
-+      if (button->objectName() == QStringLiteral("primary") || button->objectName() == QStringLiteral("secondary")) buttons.push_back(button);
-+    }
++    const auto numbers = window.findChildren<QWidget *>(QStringLiteral("number"));
++    const auto buttons = window.findChildren<QAbstractButton *>(QStringLiteral("action"));
 +    ASSERT_EQ(numbers.size(), 3);
 +    ASSERT_EQ(buttons.size(), 3);
 +    for (int i = 0; i < 3; ++i) {
-+      EXPECT_NEAR(numbers[i]->x(), buttons[i]->x(), 1) << c.name;
-+      EXPECT_NEAR(numbers[i]->width(), buttons[i]->width(), 1) << c.name;
++      EXPECT_EQ(numbers[i]->x(), buttons[i]->x()) << c.name;
++      EXPECT_EQ(numbers[i]->width(), buttons[i]->width()) << c.name;
 +      EXPECT_GE(buttons[i]->width(), buttons[i]->minimumSizeHint().width()) << c.name;
-+    }
-+    for (const QLabel *label : window.findChildren<QLabel *>()) {
-+      EXPECT_GE(label->width(), label->sizeHint().width()) << c.name << " " << label->text().toStdString();
++      EXPECT_GE(numbers[i]->width(), numbers[i]->minimumSizeHint().width()) << c.name;
 +    }
 +    if (!folder.isEmpty()) {
 +      EXPECT_TRUE(picture.save(folder + "/" + c.name + ".png"));
@@ -37399,15 +37406,19 @@ index 000000000..c68a6d1e1
 +}  // namespace mozc::gui
 diff --git a/src/gui/tool/kotori_support_window.cc b/src/gui/tool/kotori_support_window.cc
 new file mode 100644
-index 000000000..f729292cb
+index 000000000..e35247b26
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_window.cc
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,452 @@
 +// Asteria: 使った人の数字と、応援のボタンを出す窓(kotori_support_window.h)。
 +#include "gui/tool/kotori_support_window.h"
 +
++#include <QAbstractButton>
 +#include <QCursor>
-+#include <QFrame>
++#include <QEasingCurve>
++#include <QElapsedTimer>
++#include <QFont>
++#include <QFontMetricsF>
 +#include <QGuiApplication>
 +#include <QHBoxLayout>
 +#include <QLabel>
@@ -37415,58 +37426,267 @@ index 000000000..f729292cb
 +#include <QLocale>
 +#include <QPainter>
 +#include <QPainterPath>
-+#include <QPushButton>
++#include <QPalette>
 +#include <QScreen>
++#include <QTimer>
 +#include <QVBoxLayout>
++#include <QtMath>
 +#include <utility>
 +
 +#include "gui/base/kotori_style.h"
 +
++#ifdef _WIN32
++#include <windows.h>
++#endif  // _WIN32
++
 +namespace mozc::gui {
 +namespace {
 +
-+constexpr int kWidth = 480;
-+constexpr int kMargin = 16;  // 画面の端からの間
-+constexpr int kPadding = 20;
-+constexpr int kGap = 10;     // 段の中も、段と段の間も、同じ幅だけ空ける
-+constexpr int kRadius = 14;
-+constexpr int kBar = 4;      // 上の虹色の帯
++constexpr int kShadow = 20;    // 影のために、窓のまわりに空ける幅。画面の端からの間にもなる
++constexpr int kPadding = 16;
++constexpr int kColumn = 108;   // 数字とボタンの 1 つの幅
++constexpr int kGap = 8;
++constexpr int kWidth = kColumn * 3 + kGap * 2 + kPadding * 2;
++constexpr qreal kRadius = 26;
++constexpr qreal kButtonRadius = 14;
 +
-+// web/settings.css の :root と同じ色。
-+constexpr char kStyle[] = R"(
-+QWidget { font-family: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI"; font-size: 14px; color: #f5f5f7; }
-+QLabel#title { font-size: 14px; font-weight: 600; }
-+QFrame#tile { background: #2c2c2e; border-radius: 10px; }
-+QLabel#value { font-family: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI"; font-size: 28px; font-weight: 600; }
-+QLabel#unit { font-size: 13px; color: #a1a1a6; padding-bottom: 5px; }
-+QLabel#name { font-size: 12px; color: #a1a1a6; }
-+QPushButton { background: #2c2c2e; border: 1px solid #48484a; border-radius: 10px; min-height: 42px; }
-+QPushButton:hover { background: #3a3a3c; }
-+QPushButton:pressed { background: #48484a; }
-+QPushButton#primary { background: #f5f5f7; border-color: #f5f5f7; color: #000000; font-weight: 600; }
-+QPushButton#primary:hover { background: #ffffff; }
-+QPushButton#primary:pressed { background: #d1d1d6; }
-+QPushButton#stop, QPushButton#close { background: transparent; border: none; color: #a1a1a6; min-height: 0; }
-+QPushButton#stop { font-size: 12px; }
-+QPushButton#close { font-size: 16px; }
-+QPushButton#stop:hover, QPushButton#close:hover { color: #ffffff; }
-+)";
-+
-+QLabel *Text(QWidget *parent, const char *name, const QString &text) {
-+  auto *label = new QLabel(text, parent);
-+  label->setObjectName(QString::fromUtf8(name));
-+  label->setTextFormat(Qt::PlainText);
-+  return label;
++QFont Font(int pixels, bool strong) {
++  QFont font;
++  // Noto Sans JP には中くらいの太さがなく、日本語だけが太くなりすぎる。英字と太さのそろう Yu Gothic UI を使う。
++  font.setFamilies({QStringLiteral("Segoe UI Variable Text"),
++                    QStringLiteral("Segoe UI"), QStringLiteral("Yu Gothic UI"),
++                    QStringLiteral("Meiryo UI")});
++  font.setWeight(strong ? QFont::DemiBold : QFont::Normal);
++  font.setPixelSize(pixels);
++  return font;
 +}
 +
-+QPushButton *MakeButton(QWidget *parent, const char *name, const QString &text,
-+                        std::function<void()> on_click) {
-+  auto *button = new QPushButton(text, parent);
-+  button->setObjectName(QString::fromUtf8(name));
-+  button->setCursor(Qt::PointingHandCursor);
-+  button->setAutoDefault(false);
-+  QObject::connect(button, &QPushButton::clicked, button, std::move(on_click));
-+  return button;
++// 直線から角へ、曲がり方が少しずつ変わる四角。円弧をつないだ角丸より、角の始まりが目立たない。
++QPainterPath SmoothRect(const QRectF &r, qreal radius) {
++  const qreal e = qMin(radius * 1.5, qMin(r.width(), r.height()) / 2);
++  const qreal c = e * 0.187;  // 角の真ん中が、同じ半径の円弧と重なる
++  QPainterPath path;
++  path.moveTo(r.left() + e, r.top());
++  path.lineTo(r.right() - e, r.top());
++  path.cubicTo(r.right() - c, r.top(), r.right(), r.top() + c, r.right(), r.top() + e);
++  path.lineTo(r.right(), r.bottom() - e);
++  path.cubicTo(r.right(), r.bottom() - c, r.right() - c, r.bottom(), r.right() - e, r.bottom());
++  path.lineTo(r.left() + e, r.bottom());
++  path.cubicTo(r.left() + c, r.bottom(), r.left(), r.bottom() - c, r.left(), r.bottom() - e);
++  path.lineTo(r.left(), r.top() + e);
++  path.cubicTo(r.left(), r.top() + c, r.left() + c, r.top(), r.left() + e, r.top());
++  path.closeSubpath();
++  return path;
++}
++
++// 24x24 の枠に描いた絵。
++QPainterPath Heart() {
++  QPainterPath path;
++  path.moveTo(12, 20.4);
++  path.cubicTo(6.4, 16.6, 2.8, 13.2, 2.8, 9.2);
++  path.cubicTo(2.8, 6.3, 5.0, 4.2, 7.6, 4.2);
++  path.cubicTo(9.4, 4.2, 11.0, 5.1, 12, 6.7);
++  path.cubicTo(13.0, 5.1, 14.6, 4.2, 16.4, 4.2);
++  path.cubicTo(19.0, 4.2, 21.2, 6.3, 21.2, 9.2);
++  path.cubicTo(21.2, 13.2, 17.6, 16.6, 12, 20.4);
++  return path;
++}
++
++QPainterPath Star() {
++  QPolygonF points;
++  for (int i = 0; i < 10; ++i) {
++    const qreal r = i % 2 == 0 ? 8.9 : 4.0;
++    const qreal a = qDegreesToRadians(-90.0 + i * 36);
++    points << QPointF(12 + r * qCos(a), 12.6 + r * qSin(a));
++  }
++  QPainterPath path;
++  path.addPolygon(points);
++  path.closeSubpath();
++  return path;
++}
++
++QPainterPath Bubble() {
++  QPainterPath path, tail;
++  path.addRoundedRect(QRectF(2.8, 4.2, 18.4, 13.2), 5.4, 5.4);
++  tail.moveTo(6.6, 15.4);
++  tail.lineTo(6.6, 20.6);
++  tail.lineTo(12.4, 16.4);
++  tail.closeSubpath();
++  return path.united(tail);
++}
++
++// 数字 1 つ。名前を上に、数字と単位を下に置く。
++class Number : public QWidget {
++ public:
++  Number(QWidget *parent, const SupportNumber &number, const SupportColors &colors)
++      : QWidget(parent), number_(number), colors_(colors) {
++    setObjectName(QStringLiteral("number"));
++    setAccessibleName(number.name + QStringLiteral(" ") + number.value + number.unit);
++    setFixedSize(kColumn, 46);
++  }
++  QSize minimumSizeHint() const override {
++    return {qCeil(qMax(QFontMetricsF(NameFont()).horizontalAdvance(number_.name), ValueWidth())), 46};
++  }
++
++ protected:
++  void paintEvent(QPaintEvent *) override {
++    QPainter painter(this);
++    painter.setPen(colors_.faint);
++    painter.setFont(NameFont());
++    painter.drawText(QRectF(0, 0, width(), 16), Qt::AlignCenter, number_.name);
++    // 単位は小さくし、数字と同じ線にそろえる。
++    const qreal left = (width() - ValueWidth()) / 2;
++    painter.setPen(colors_.text);
++    painter.setFont(ValueFont());
++    painter.drawText(QPointF(left, 41), number_.value);
++    painter.setFont(UnitFont());
++    painter.drawText(QPointF(left + QFontMetricsF(ValueFont()).horizontalAdvance(number_.value) + 1, 41), number_.unit);
++  }
++
++ private:
++  static QFont NameFont() { return Font(12, false); }
++  static QFont UnitFont() { return Font(13, true); }
++  static QFont ValueFont() {
++    QFont font = Font(24, true);
++    font.setLetterSpacing(QFont::AbsoluteSpacing, -0.4);
++    return font;
++  }
++  qreal ValueWidth() const {
++    return QFontMetricsF(ValueFont()).horizontalAdvance(number_.value) + 1 +
++           QFontMetricsF(UnitFont()).horizontalAdvance(number_.unit);
++  }
++
++  const SupportNumber number_;
++  const SupportColors &colors_;
++};
++
++// 押せるもの。下の段のボタン(絵と字)・×・字だけのボタンを、同じ押し心地にそろえる。
++class Button : public QAbstractButton {
++ public:
++  enum Kind { kPrimary, kSecondary, kPlain, kClose };
++  Button(QWidget *parent, Kind kind, const QString &text, const QPainterPath &icon,
++         const SupportColors &colors, std::function<void()> on_click)
++      : QAbstractButton(parent), kind_(kind), icon_(icon), colors_(colors) {
++    setText(text);
++    setAccessibleName(text);
++    setObjectName(kind <= kSecondary ? QStringLiteral("action") : QString());
++    setCursor(Qt::PointingHandCursor);
++    setAttribute(Qt::WA_Hover);
++    QObject::connect(this, &QAbstractButton::clicked, this, std::move(on_click));
++    if (kind <= kSecondary) setFixedSize(kColumn, 60);
++    if (kind == kClose) setFixedSize(26, 26);
++    if (kind == kPlain) setFixedSize(minimumSizeHint().width() + 24, 30);
++  }
++  QSize sizeHint() const override { return size(); }
++  QSize minimumSizeHint() const override {
++    return {qCeil(QFontMetricsF(TextFont()).horizontalAdvance(text())), 20};
++  }
++
++ protected:
++  void paintEvent(QPaintEvent *) override {
++    QPainter painter(this);
++    painter.setRenderHint(QPainter::Antialiasing);
++    const QRectF box = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
++    if (kind_ == kPlain) {
++      painter.setPen(underMouse() ? colors_.text : colors_.faint);
++      painter.setFont(TextFont());
++      painter.drawText(rect(), Qt::AlignCenter, text());
++      return;
++    }
++    QPainterPath shape;
++    if (kind_ == kClose) {
++      shape.addEllipse(box);
++    } else {
++      shape = SmoothRect(box, kButtonRadius);
++    }
++    painter.fillPath(shape, kind_ == kPrimary ? colors_.tint : colors_.fill);
++    if (colors_.outline) {
++      painter.setPen(colors_.text);
++      painter.drawPath(shape);
++    }
++    if (isDown() || underMouse()) {
++      QColor over = kind_ == kPrimary ? QColor(Qt::black) : colors_.text;
++      over.setAlpha(isDown() ? 40 : 14);
++      painter.fillPath(shape, over);
++    }
++    if (kind_ == kClose) {
++      painter.setPen(QPen(colors_.faint, 1.8, Qt::SolidLine, Qt::RoundCap));
++      painter.drawLine(QPointF(9, 9), QPointF(17, 17));
++      painter.drawLine(QPointF(17, 9), QPointF(9, 17));
++      return;
++    }
++    const QColor ink = kind_ == kPrimary ? colors_.on_tint : colors_.tint_text;
++    painter.setPen(ink);
++    painter.setFont(TextFont());
++    painter.drawText(QRectF(0, 34, width(), 18), Qt::AlignCenter, text());
++    painter.translate((width() - 22) / 2.0, 9);
++    painter.scale(22 / 24.0, 22 / 24.0);
++    painter.setPen(QPen(ink, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    painter.setBrush(ink);
++    painter.drawPath(icon_);
++  }
++
++ private:
++  QFont TextFont() const {
++    return Font(12, kind_ != kPlain);
++  }
++
++  const Kind kind_;
++  const QPainterPath icon_;
++  const SupportColors &colors_;
++};
++
++// Asteria の印(月)。設定画面の左上と同じ形と色。
++class Mark : public QWidget {
++ public:
++  explicit Mark(QWidget *parent) : QWidget(parent) { setFixedSize(36, 36); }
++
++ protected:
++  void paintEvent(QPaintEvent *) override {
++    QPainter painter(this);
++    painter.setRenderHint(QPainter::Antialiasing);
++    painter.fillPath(SmoothRect(rect(), 9), Qt::black);
++    QPainterPath moon, away;
++    moon.addEllipse(QPointF(16, 16), 12, 12);
++    away.addEllipse(QPointF(19.2, 13.32), 10.6, 10.6);
++    QLinearGradient spectrum(4, 4, 28, 28);
++    spectrum.setColorAt(0, QColor(0x29, 0x97, 0xff));
++    spectrum.setColorAt(0.4, QColor(0x8e, 0x7b, 0xff));
++    spectrum.setColorAt(0.7, QColor(0xbf, 0x5a, 0xf2));
++    spectrum.setColorAt(1, QColor(0xff, 0x37, 0x5f));
++    painter.translate(6, 6);
++    painter.scale(24 / 32.0, 24 / 32.0);
++    painter.fillPath(moon.subtracted(away), spectrum);
++  }
++};
++
++// Windows の設定で動きを止めている人には、動かさずに出す。
++bool MotionAllowed() {
++#ifdef _WIN32
++  BOOL enabled = TRUE;
++  return !::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) ||
++         enabled;
++#else
++  return true;
++#endif  // _WIN32
++}
++
++// duration ミリ秒の間、step に 0〜1 を渡し続ける。同梱の Qt には QPropertyAnimation が入っていない。
++void Animate(QWidget *owner, int duration, std::function<void(qreal)> step) {
++  auto *timer = new QTimer(owner);
++  timer->setTimerType(Qt::PreciseTimer);
++  QElapsedTimer clock;
++  clock.start();
++  QObject::connect(timer, &QTimer::timeout, owner,
++                   [timer, clock, duration, step = std::move(step)] {
++    const qreal t = qMin(1.0, clock.elapsed() / static_cast<qreal>(duration));
++    if (t >= 1.0) {
++      timer->stop();
++      timer->deleteLater();
++    }
++    step(t);
++  });
++  timer->start(10);
 +}
 +
 +}  // namespace
@@ -37474,21 +37694,24 @@ index 000000000..f729292cb
 +std::array<SupportNumber, 3> SupportNumbers(const SupportUsage &usage) {
 +  const QLocale locale(QLocale::Japanese);
 +  constexpr qint64 kMan = 10000;
-+  // 100 万回からは、枠に入るように「123万回」と書く。
++  // 100 万回からは、幅に入るように「123万回」と書く。
 +  const bool many = usage.conversions >= 100 * kMan;
 +  const QString none = QString::fromUtf8("—");
 +  // 割合は切り捨てる。切り上げると、実際より良く見える。
 +  return {{
-+      {locale.toString(many ? usage.conversions / kMan : usage.conversions),
-+       QString::fromUtf8(many ? "万回" : "回"), QString::fromUtf8("変換")},
-+      {usage.conversions > 0
++      {QString::fromUtf8("変換"),
++       locale.toString(many ? usage.conversions / kMan : usage.conversions),
++       QString::fromUtf8(many ? "万回" : "回")},
++      {QString::fromUtf8("1 番目で確定"),
++       usage.conversions > 0
 +           ? QString::number(usage.first_kept * 100 / usage.conversions)
 +           : none,
-+       QStringLiteral("%"), QString::fromUtf8("1 番目で確定")},
-+      {usage.wait_count > 0
++       QStringLiteral("%")},
++      {QString::fromUtf8("待ち時間"),
++       usage.wait_count > 0
 +           ? QString::number(usage.wait_ms / 1000.0 / usage.wait_count, 'f', 2)
 +           : none,
-+       QString::fromUtf8("秒"), QString::fromUtf8("待ち時間")},
++       QString::fromUtf8("秒")},
 +  }};
 +}
 +
@@ -37497,133 +37720,162 @@ index 000000000..f729292cb
 +  return !(ask == SupportAsk::kMoney && action == SupportAction::kStar);
 +}
 +
++SupportColors SupportWindowColors(bool light) {
++  if (KotoriHighContrastActive()) {
++    // Windows の配色だけを使う(docs/adr/0028)。
++    const QPalette p = QGuiApplication::palette();
++    const QColor text = p.color(QPalette::WindowText);
++    return {.window = p.color(QPalette::Window), .edge = text, .line = text, .text = text, .faint = text,
++            .fill = p.color(QPalette::Button), .tint = p.color(QPalette::Highlight),
++            .tint_text = p.color(QPalette::ButtonText), .on_tint = p.color(QPalette::HighlightedText),
++            .outline = true};
++  }
++  if (light) {
++    return {.window = QColor(0xff, 0xff, 0xff), .edge = QColor(0, 0, 0, 26), .line = QColor(0, 0, 0, 36),
++            .text = QColor(0, 0, 0), .faint = QColor(0x6c, 0x6c, 0x70), .fill = QColor(0xf0, 0xf0, 0xf3),
++            .tint = QColor(0x58, 0x56, 0xd6), .tint_text = QColor(0x58, 0x56, 0xd6), .on_tint = Qt::white,
++            .shadow = 60};
++  }
++  return {.window = QColor(0x2a, 0x2a, 0x2c), .edge = QColor(255, 255, 255, 30), .line = QColor(255, 255, 255, 40),
++          .text = Qt::white, .faint = QColor(0xae, 0xae, 0xb2), .fill = QColor(0x3d, 0x3d, 0x40),
++          .tint = QColor(0x5e, 0x5c, 0xe6), .tint_text = QColor(0xb4, 0xb2, 0xff), .on_tint = Qt::white,
++          .shadow = 110};
++}
++
 +SupportWindow::SupportWindow(SupportAsk ask, const SupportUsage &usage,
++                             const SupportColors &colors,
 +                             std::function<void(SupportAction)> on_action)
 +    : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint |
 +                           Qt::WindowStaysOnTopHint |
-+                           Qt::WindowDoesNotAcceptFocus),
-+      high_contrast_(KotoriHighContrastActive()),
++                           Qt::WindowDoesNotAcceptFocus |
++                           Qt::NoDropShadowWindowHint),
++      colors_(colors),
 +      on_action_(std::move(on_action)) {
 +  setAttribute(Qt::WA_ShowWithoutActivating);
 +  setAttribute(Qt::WA_TranslucentBackground);
 +  setWindowTitle(QString::fromUtf8("Asteria のふりかえり"));
-+  // ハイコントラストでは、Windows の配色だけを使う(docs/adr/0028)。
-+  if (!high_contrast_) setStyleSheet(QString::fromUtf8(kStyle));
 +
-+  auto *layout = new QVBoxLayout(this);
-+  layout->setContentsMargins(kPadding, kBar + 10, kPadding, 10);
-+  layout->setSpacing(kGap);
-+  const auto press = [this](SupportAction action) {
-+    return [this, action] { on_action_(action); };
++  const auto button = [&](Button::Kind kind, const char *text, SupportAction action,
++                          const QPainterPath &icon = {}) {
++    return new Button(this, kind, QString::fromUtf8(text), icon, colors_,
++                      [this, action] { on_action_(action); });
 +  };
++  auto *layout = new QVBoxLayout(this);
++  layout->setContentsMargins(kShadow + kPadding, kShadow + kPadding,
++                             kShadow + kPadding, kShadow + 6);
++  layout->setSpacing(0);
 +
 +  auto *head = new QHBoxLayout;
-+  head->addWidget(Text(this, "title", QStringLiteral("Asteria")), 1);
-+  auto *close = MakeButton(this, "close", QString::fromUtf8("×"),
-+                           press(SupportAction::kLater));
-+  close->setAccessibleName(QString::fromUtf8("あとで"));
-+  close->setToolTip(QString::fromUtf8("あとで"));
-+  close->setFixedSize(28, 28);
-+  head->addWidget(close);
++  head->setSpacing(10);
++  head->addWidget(new Mark(this));
++  auto *title = new QLabel(QStringLiteral("Asteria"), this);
++  title->setFont(Font(17, true));
++  QPalette ink = title->palette();
++  ink.setColor(QPalette::WindowText, colors_.text);
++  title->setPalette(ink);
++  head->addWidget(title, 1);
++  head->addWidget(button(Button::kClose, "あとで", SupportAction::kLater), 0,
++                  Qt::AlignTop);
 +  layout->addLayout(head);
 +
 +  auto *numbers = new QHBoxLayout;
 +  numbers->setSpacing(kGap);
 +  for (const SupportNumber &number : SupportNumbers(usage)) {
-+    auto *tile = new QFrame(this);
-+    tile->setObjectName(QStringLiteral("tile"));
-+    auto *inside = new QVBoxLayout(tile);
-+    inside->setContentsMargins(6, 10, 6, 12);
-+    inside->setSpacing(0);
-+    auto *line = new QHBoxLayout;
-+    line->setSpacing(3);
-+    line->addStretch(1);
-+    line->addWidget(Text(tile, "value", number.value));
-+    line->addWidget(Text(tile, "unit", number.unit), 0, Qt::AlignBottom);
-+    line->addStretch(1);
-+    inside->addLayout(line);
-+    inside->addWidget(Text(tile, "name", number.name), 0, Qt::AlignHCenter);
-+    numbers->addWidget(tile, 1);
++    numbers->addWidget(new Number(this, number, colors_));
 +  }
++  layout->addSpacing(18);
 +  layout->addLayout(numbers);
 +
-+  // いちばん頼みたいものだけを明るくする。並びは、いつも同じにする。
-+  const struct {
-+    SupportAction action;
-+    const char *label;
-+    bool primary;
-+  } buttons[] = {
-+      {SupportAction::kSupport, "応援する", ask == SupportAsk::kMoney},
-+      {SupportAction::kStar, "GitHub Star", ask == SupportAsk::kStar},
-+      {SupportAction::kShare, "X で紹介", false},
++  // いちばん頼みたいものだけに色を付ける。並びは、いつも同じにする。
++  const auto kind = [ask](SupportAsk wanted) {
++    return ask == wanted ? Button::kPrimary : Button::kSecondary;
 +  };
 +  auto *actions = new QHBoxLayout;
 +  actions->setSpacing(kGap);
-+  for (const auto &button : buttons) {
-+    QPushButton *made =
-+        MakeButton(this, button.primary ? "primary" : "secondary",
-+                   QString::fromUtf8(button.label), press(button.action));
-+    made->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);  // 同じ幅
-+    actions->addWidget(made, 1);
-+  }
++  actions->addWidget(button(kind(SupportAsk::kMoney), "応援する", SupportAction::kSupport, Heart()));
++  actions->addWidget(button(kind(SupportAsk::kStar), "GitHub Star", SupportAction::kStar, Star()));
++  actions->addWidget(button(Button::kSecondary, "X で紹介", SupportAction::kShare, Bubble()));
++  layout->addSpacing(18);
 +  layout->addLayout(actions);
-+  layout->addWidget(MakeButton(this, "stop", QString::fromUtf8("今後は出さない"),
-+                               press(SupportAction::kStop)),
-+                    0, Qt::AlignRight);
-+  setFixedSize(kWidth, layout->minimumSize().height());
++  layout->addSpacing(6);
++  layout->addWidget(button(Button::kPlain, "今後は表示しない", SupportAction::kStop), 0,
++                    Qt::AlignHCenter);
++  setFixedSize(kWidth + kShadow * 2, layout->minimumSize().height());
 +}
 +
 +void SupportWindow::ShowAtCorner() {
 +  const QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
 +  if (screen == nullptr) screen = QGuiApplication::primaryScreen();
-+  if (screen != nullptr) {
-+    const QRect area = screen->availableGeometry();
-+    move(area.right() - width() - kMargin + 1,
-+         area.bottom() - height() - kMargin + 1);
++  if (screen == nullptr) return show();
++  const QRect area = screen->availableGeometry();
++  const QPoint place(area.right() - width() + 1, area.bottom() - height() + 1);
++  if (!MotionAllowed()) {
++    move(place);
++    return show();
 +  }
++  // 右から短く滑り込み、止まる手前でゆっくりになる。
++  setWindowOpacity(0);
++  move(place + QPoint(28, 0));
 +  show();
++  Animate(this, 420, [this, place](qreal t) {
++    move(place + QPoint(qRound(28 * (1 - QEasingCurve(QEasingCurve::OutQuint).valueForProgress(t))), 0));
++    setWindowOpacity(qMin(1.0, t * 2));
++  });
++}
++
++void SupportWindow::Dismiss() {
++  if (!isVisible() || !MotionAllowed()) {
++    hide();
++    deleteLater();
++    return;
++  }
++  setEnabled(false);  // 消えていく間は押せない
++  Animate(this, 160, [this](qreal t) {
++    setWindowOpacity(1 - t);
++    if (t < 1) return;
++    hide();
++    deleteLater();
++  });
 +}
 +
 +void SupportWindow::paintEvent(QPaintEvent *event) {
 +  QPainter painter(this);
-+  if (high_contrast_) {
-+    painter.fillRect(rect(), palette().window());
-+    painter.setPen(palette().windowText().color());
-+    painter.drawRect(rect().adjusted(0, 0, -1, -1));
-+    return;
-+  }
 +  painter.setRenderHint(QPainter::Antialiasing);
-+  QPainterPath shape;
-+  shape.addRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), kRadius,
-+                       kRadius);
-+  painter.fillPath(shape, QColor(0x1c, 0x1c, 0x1e));
-+  painter.save();
-+  painter.setClipPath(shape);
-+  QLinearGradient rainbow(0, 0, width(), 0);
-+  rainbow.setColorAt(0, QColor(0x29, 0x97, 0xff));
-+  rainbow.setColorAt(0.38, QColor(0x8e, 0x7b, 0xff));
-+  rainbow.setColorAt(0.62, QColor(0xbf, 0x5a, 0xf2));
-+  rainbow.setColorAt(1, QColor(0xff, 0x37, 0x5f));
-+  painter.fillRect(QRect(0, 0, width(), kBar), rainbow);
-+  painter.restore();
-+  painter.setPen(QColor(0x3a, 0x3a, 0x3c));
-+  painter.drawPath(shape);
++  const QRectF card = QRectF(rect()).adjusted(kShadow, kShadow, -kShadow, -kShadow);
++  // 影。外へ行くほど薄い形を重ねる。
++  painter.setPen(Qt::NoPen);
++  for (int i = kShadow - 2; i > 0 && colors_.shadow > 0; --i) {
++    const qreal t = 1.0 - static_cast<qreal>(i) / kShadow;
++    painter.fillPath(SmoothRect(card.adjusted(-i, -i + 5, i, i - 1 + qMin(3, kShadow - i)), kRadius + i),
++                     QColor(0, 0, 0, qRound(colors_.shadow * t * t / 7)));
++  }
++  painter.fillPath(SmoothRect(card, kRadius), colors_.window);
++  painter.setPen(QPen(colors_.edge, 1));
++  painter.drawPath(SmoothRect(card.adjusted(0.5, 0.5, -0.5, -0.5), kRadius));
++  // 数字と数字の間の線。
++  const auto numbers = findChildren<QWidget *>(QStringLiteral("number"));
++  painter.setPen(QPen(colors_.line, 1));
++  for (int i = 1; i < numbers.size(); ++i) {
++    const qreal x = numbers[i]->x() - kGap / 2 + 0.5;
++    painter.drawLine(QPointF(x, numbers[i]->y() + 6), QPointF(x, numbers[i]->geometry().bottom() - 4));
++  }
 +}
 +
 +}  // namespace mozc::gui
 diff --git a/src/gui/tool/kotori_support_window.h b/src/gui/tool/kotori_support_window.h
 new file mode 100644
-index 000000000..08e5e4e9e
+index 000000000..84c405575
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_window.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,58 @@
 +// Asteria: 使った人の数字と、応援のボタンを出す、画面の右下の窓(docs/adr/0113)。
 +//
-+// 説明の文は置かない。上の段に数字を 3 つ、下の段にボタンを 3 つ、同じ幅で並べる。打っている先からフォーカスを取らず、
-+// どれかを押すまで残る。色は設定画面(web/settings.css)の暗い配色にそろえる。
++// 説明の文は置かない。上の段に数字を 3 つ、下の段にボタンを 3 つ、同じ幅で並べる。数字は枠に入れず、細い線で区切る。
++// 色は、頼みたいボタン 1 つだけに使う。打っている先からフォーカスを取らず、どれかを押すまで残る。
 +#ifndef MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
 +#define MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
 +
++#include <QColor>
 +#include <QString>
 +#include <QWidget>
 +#include <array>
@@ -37634,9 +37886,9 @@ index 000000000..08e5e4e9e
 +namespace mozc::gui {
 +
 +struct SupportNumber {
++  QString name;
 +  QString value;
 +  QString unit;
-+  QString name;
 +};
 +// 変換した回数・1 番目の候補で確定した割合・候補が出るまでの平均の時間。
 +std::array<SupportNumber, 3> SupportNumbers(const SupportUsage &usage);
@@ -37644,18 +37896,30 @@ index 000000000..08e5e4e9e
 +// 押したら窓を閉じるか。紹介と、開発の応援を頼む窓の Star では、続けてほかも押せるように残す。
 +bool SupportActionCloses(SupportAsk ask, SupportAction action);
 +
++// 窓の配色。
++struct SupportColors {
++  QColor window, edge, line, text, faint, fill, tint, tint_text;
++  QColor on_tint;   // tint の上の字
++  int shadow = 0;   // 影の濃さ(0〜255)
++  bool outline = false;  // ボタンにも縁を引く(ハイコントラスト)
++};
++SupportColors SupportWindowColors(bool light);
++
 +class SupportWindow : public QWidget {
 + public:
 +  SupportWindow(SupportAsk ask, const SupportUsage &usage,
++                const SupportColors &colors,
 +                std::function<void(SupportAction)> on_action);
 +  // マウスのある画面の右下に、フォーカスを取らずに出す。
 +  void ShowAtCorner();
++  // 薄くしながら消し、自分を片づける。
++  void Dismiss();
 +
 + protected:
 +  void paintEvent(QPaintEvent *event) override;
 +
 + private:
-+  const bool high_contrast_;
++  const SupportColors colors_;
 +  std::function<void(SupportAction)> on_action_;
 +};
 +

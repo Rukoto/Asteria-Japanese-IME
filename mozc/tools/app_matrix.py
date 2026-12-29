@@ -1380,15 +1380,16 @@ def support_window(desk, out):
         need(wait(window, 20, 0.5), "全画面が終わっても戻らない")
 
     def stop_is_kept():
-        press(60, 17)  # 今後は出さない
-        need(wait(lambda: not window(), 5), "「今後は出さない」を押しても消えない")
+        left, _, right, _ = desk.rect(window())
+        press((right - left) // 2, 41)  # 今後は表示しない
+        need(wait(lambda: not window(), 5), "「今後は表示しない」を押しても消えない")
         need(wait(lambda: saved("disabled") == "true", 5), f"止めたことが残っていない: {saved('disabled')!r}")
 
     def support_opens_page():
         begin()
         left, _, right, bottom = desk.rect(window())
-        press(right - left - 90, 58)  # 開発を応援する
-        need(wait(lambda: not window(), 10), "「開発を応援する」を押しても消えない")
+        press(right - left - 90, 92)  # 応援する
+        need(wait(lambda: not window(), 10), "「応援する」を押しても消えない")
         days = (int(saved("next_prompt_utc")) - time.time()) / 86400
         need(179 < days < 181, f"次は 180 日後のはず: {days:.1f} 日後")
         time.sleep(4)
