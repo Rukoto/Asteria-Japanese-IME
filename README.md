@@ -18,15 +18,15 @@
 </p>
 
 <p align="center">
-  <a href="https://aruiki.github.io/kanai/asteria-pv-evidence-2026-12.mp4">
-    <img src="docs/images/pv-preview.gif" alt="「古い物置には虫の巣がたくさんある。」に続けて kumogaooi と打って Space を押すと、ほかの 10 の IME は「雲が多い。」、Asteria は「蜘蛛が多い。」になる。続いて、1 文字打ち忘れた kouhaasakaraisogashii を「今日は朝から忙しい。」に直す例" width="100%">
+  <a href="https://aruiki.github.io/kanai/asteria-pv-evidence-v4.mp4">
+    <img src="docs/images/pv-preview.gif" alt="「かっているねこがさいきんふとってきた。」と打って Space を押すと、Google 日本語入力と Microsoft IME は「買っている猫」、Asteria は「飼っている猫」になり、Asteria の候補ウィンドウが開く。続いて、ふつうの文 801文のうち直しが必要だった文は、Google 日本語入力 79文、Microsoft IME 63文、Asteria 10文" width="100%">
   </a>
 </p>
 
 <p align="center"><sub>
-  <a href="https://aruiki.github.io/kanai/asteria-pv-evidence-2026-12.mp4">▶ 紹介動画（27 秒・音あり）</a>　|　
+  <a href="https://aruiki.github.io/kanai/asteria-pv-evidence-v4.mp4">▶ 紹介動画（36 秒・音あり）</a>　|　
   <a href="https://aruiki.github.io/kanai/asteria-v3-promo.mp4?v=20261111">▶ 実際の画面の録画（Word で 107 文字を Space 1 回で変換）</a><br>
-  動画の例文は、11 の IME のうち Asteria だけが正解した問題から選びました。正解率は<a href="#11-の-ime-で比べた精度">下の測定</a>の数字です。
+  動画の例文は、Asteria だけが正解した問題から選びました。801文の数字は、<a href="#11-の-ime-で比べた精度">下の測定</a>の「ふつうの文」で、最初の変換に直しが必要だった文の数です。
 </sub></p>
 
 <h3 align="center">
