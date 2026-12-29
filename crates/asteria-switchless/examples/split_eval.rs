@@ -51,6 +51,7 @@ fn main() {
             "margin2" => weights.margin_unfinished = value,
             "shifted" => weights.shifted = value,
             "one" => weights.letter_word = value,
+            "common" => weights.common_word = value,
             "w1" => weights.japanese_after_words[0] = value,
             "w2" => weights.japanese_after_words[1] = value,
             "w3" => weights.japanese_after_words[2] = value,

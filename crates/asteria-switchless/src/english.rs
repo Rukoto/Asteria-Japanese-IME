@@ -7,6 +7,27 @@ const COST_PER_NAT: f64 = 500.0;
 const UNCOUNTED: u64 = 110;
 const LETTERS: std::ops::RangeInclusive<usize> = 1..=24;
 
+/// 英文でよく使う短い語。英単語の表は日本語の文章で数えたので、英文の中でのこれらの出やすさは分からない。
+/// ここに書いた語は、どれも同じ出やすさとみなす(自分たちで書き出したもの)。
+const COMMON: &str = "\
+    about after again all also always am an and any are as ask at away back be because been before being \
+    best better both bring but by call came can change check come could day did do does done down each end \
+    even ever every few find first for free from get give go good got great had has have he help her here \
+    high him his home hope how i if in into is it its job just keep know last late later let life like line \
+    list little live long look made main make man many may me mean might more most move much must my name \
+    need never new next nice no not note now of off old on once one only open or other our out over own part \
+    place play please put read ready right run said same save say see send set she should show side so some \
+    soon still stop such sure take talk team tell test than thank thanks that the their them then there \
+    these they thing think this those time to today together too try turn two under until up us use used \
+    using very wait want was way we week well were what when where which while who why will with without \
+    work would write year yes yet you your \
+    ";
+
+/// 英文でよく使う語か(小文字の綴り)。
+pub fn is_common(word: &str) -> bool {
+    COMMON.split(' ').any(|w| w == word)
+}
+
 /// 英単語(小文字の綴り)と、日本語の文章に出た回数。
 #[derive(Debug, Default)]
 pub struct EnglishTable {

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use asteria_composer::RomajiTable;
 use asteria_dict::Dictionary;
 
-use crate::english::EnglishTable;
+use crate::english::{is_common, EnglishTable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
@@ -112,6 +112,8 @@ pub struct Weights {
     pub shifted: i32,
     /// 英文の「a」と「I」。
     pub letter_word: i32,
+    /// 英単語と空白に続く、英文でよく使う語。
+    pub common_word: i32,
     /// 打ちかけの子音。
     pub pending: i32,
     /// 打ちかけの語。
@@ -135,6 +137,7 @@ impl Default for Weights {
             broken: 7000,
             shifted: 14000,
             letter_word: 4500,
+            common_word: 3500,
             pending: 800,
             unfinished: 3000,
             margin: 1500,
@@ -464,6 +467,9 @@ impl Splitter<'_> {
             if one {
                 let known = matches!(word, "a" | "i") && (follows || capital);
                 cost = (known || capital).then_some(w.letter_word);
+            }
+            if follows && is_common(word) {
+                cost = Some(cost.map_or(w.common_word, |c| c.min(w.common_word)));
             }
             if to == keys.len() && !finished && (!one || capital) {
                 let going = self.english.cost_of_prefix(word).map(|c| c + w.unfinished);
