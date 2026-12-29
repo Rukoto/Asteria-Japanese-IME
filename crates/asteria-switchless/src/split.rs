@@ -177,6 +177,16 @@ struct Reading {
     pending: Option<usize>,
 }
 
+impl Reading {
+    /// キー `to` までに、小さい「ァィゥェォ」がある。
+    fn has_small_vowel(&self, to: usize) -> bool {
+        let read = self.ends.iter().take_while(|(end, _)| *end <= to).last();
+        read.is_some_and(|(_, bytes)| {
+            self.kana[..*bytes].contains(['ァ', 'ィ', 'ゥ', 'ェ', 'ォ'])
+        })
+    }
+}
+
 pub struct Splitter<'a> {
     pub dict: &'a Dictionary,
     pub table: &'a Arc<RomajiTable>,
@@ -372,7 +382,7 @@ impl Splitter<'_> {
             let end = at + end;
             let typed = &keys[start..end];
             let small = matches!(typed.as_bytes().first(), Some(b'l' | b'x'))
-                && kana.chars().all(|c| "ぁぃぅぇぉゃゅょゎゕゖ".contains(c))
+                && kana.chars().all(|c| "ァィゥェォャュョヮヵヶ".contains(c))
                 && !previous
                     .zip(kana.chars().next())
                     .is_some_and(|(p, k)| self.table.joins(p, k));
@@ -468,8 +478,11 @@ impl Splitter<'_> {
                 let known = matches!(word, "a" | "i") && (follows || capital);
                 cost = (known || capital).then_some(w.letter_word);
             }
-            if follows && is_common(word) {
-                cost = Some(cost.map_or(w.common_word, |c| c.min(w.common_word)));
+            // 文の始まりの「the」「we」「she」。かなでは「てぇ」「うぇ」「しぇ」で、日本語の文の始まりには少ない。
+            let opens = at == 0 && before == Before::Nothing && clean.has_small_vowel(to);
+            if (follows || opens) && is_common(word) {
+                let common = w.common_word - if opens { w.english_first } else { 0 };
+                cost = Some(cost.map_or(common, |c| c.min(common)));
             }
             if to == keys.len() && !finished && (!one || capital) {
                 let going = self.english.cost_of_prefix(word).map(|c| c + w.unfinished);

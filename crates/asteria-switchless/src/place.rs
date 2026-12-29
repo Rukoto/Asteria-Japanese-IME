@@ -271,15 +271,39 @@ fn end_of_string(text: &str, quote: char) -> StringEnd {
     StringEnd::Cut
 }
 
+/// 端末で動く AI との対話の画面か。題名に名前か、動いている印(「✳ 直しています」や点字の回る印)が出る。
+fn is_ai_chat(title: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "claude", "codex", "gemini", "copilot", "aider", "opencode", "ollama",
+    ];
+    let marked = title
+        .trim_start()
+        .starts_with(|c: char| matches!(c, '✳' | '✦' | '◇' | '\u{2801}'..='\u{28ff}'));
+    marked
+        || title
+            .to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| NAMES.contains(&word))
+}
+
+/// 今の行だけが見えるアプリでの、囲むコメントの続きの行(「 * 説明」)。
+fn continues_block(left: &str, syntax: &Syntax) -> bool {
+    let line = left.rsplit('\n').next().unwrap_or(left).trim_start();
+    syntax.block.iter().any(|(open, _)| *open == "/*")
+        && (line == "*" || line.starts_with("* "))
+        && !line.contains("*/")
+}
+
 /// カーソルのある所。`exe` はアプリの実行ファイル、`title` は窓の題名、`left` はカーソルの前の文字(分からなければ `None`)。
 pub fn place(exe: &str, title: &str, left: Option<&str>) -> Place {
     let words = |syntax: &Syntax| match left {
-        Some(left) if in_words(left, syntax) => Place::Text,
+        Some(left) if in_words(left, syntax) || continues_block(left, syntax) => Place::Text,
         _ => Place::Code,
     };
     match app(exe) {
         App::Other => Place::Text,
         // 題名にファイル名があれば、端末の中のエディター(vim など)。
+        App::Terminal if is_ai_chat(title) => Place::Text,
         App::Terminal => match language_of_title(title) {
             Some(Some(syntax)) => words(&syntax),
             Some(None) => Place::Text,
@@ -336,6 +360,8 @@ mod tests {
             ("q.sql - a - Visual Studio Code", "select a --|"),
             ("a.css - a - Visual Studio Code", ".box { color: #ff|"),
             ("a.yml - a - Visual Studio Code", "name: a#b|"),
+            ("a.c - a - Visual Studio Code", "*p = |"),
+            ("a.c - a - Visual Studio Code", " * 説明 */ int |"),
         ] {
             assert!(!text(title, code), "{title}: {code}");
         }
@@ -360,6 +386,8 @@ mod tests {
             ("app.tsx - a - Cursor", "const s = `1 行目\n|"),
             ("q.sql - a - Visual Studio Code", "select 1 -- |"),
             ("a.ps1 - a - Visual Studio Code", "<# 説明 |"),
+            ("a.c - a - Visual Studio Code", " * |"),
+            ("a.ts - a - Visual Studio Code", "   * 引数の|"),
             ("README.md - a - Visual Studio Code", "let x|"),
             ("Settings - a - Visual Studio Code", "|"),
         ] {
@@ -378,6 +406,10 @@ mod tests {
         );
         assert_eq!(at("bash", Some("$ git commit -m \"")), Place::Text);
         assert_eq!(at("bash", Some("$ ls # ")), Place::Text);
+        assert_eq!(at("✳ Claude Code", Some("")), Place::Text);
+        assert_eq!(at("⠂ 直しています", None), Place::Text);
+        assert_eq!(at("codex", None), Place::Text);
+        assert_eq!(at("C:\\src\\codexample", None), Place::Code);
         assert_eq!(at("main.rs + (~/a) - VIM", Some("// ")), Place::Text);
         assert_eq!(at("main.rs + (~/a) - VIM", Some("let ")), Place::Code);
     }
