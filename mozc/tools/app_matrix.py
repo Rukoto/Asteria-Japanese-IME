@@ -874,8 +874,12 @@ def window_below_lines(a):
         time.sleep(0.5)
         a.d.type("kyouhaasakaraamegafutteitanode" * 5, gap=0.01)
         a.d.press("space", gap=4.0)  # GPU のない PC では、変換に何秒かかかることがある
-        a.d.press("space")
-        h = wait(a.d.candidates, 15)
+        # まだ変換を待っている間に押した Space は数えない(session.cc の kQuickMove)。窓が出るまで押す。
+        for _ in range(4):
+            a.d.press("space")
+            h = wait(a.d.candidates, 5)
+            if h:
+                break
         need(h, "候補の窓が出ない")
         time.sleep(0.8)
         left, top, right, bottom = a.d.rect(h)
