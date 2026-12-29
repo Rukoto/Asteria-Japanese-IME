@@ -29947,7 +29947,7 @@ index ec0faf7e7..a75b28272 100644
  
    std::unique_ptr<config::Config> default_config;
 diff --git a/src/gui/config_dialog/config_dialog.cc b/src/gui/config_dialog/config_dialog.cc
-index abbf55d68..f85cef522 100644
+index abbf55d68..b80b97516 100644
 --- a/src/gui/config_dialog/config_dialog.cc
 +++ b/src/gui/config_dialog/config_dialog.cc
 @@ -30,12 +30,63 @@
@@ -30599,7 +30599,7 @@ index abbf55d68..f85cef522 100644
 +      inner->setContentsMargins(startupGroup->layout()->contentsMargins());
 +      inner->setSpacing(startupGroup->layout()->spacing());
 +      kotoriSupportReminderCheckBox_ = new QCheckBox(
-+          QString::fromUtf8("GitHub での応援のお願いを通知で表示する（3日ごと）"), group);
++          QString::fromUtf8("使い方のふりかえりと、応援のお願いを表示する"), group);
 +      kotoriSupportReminderCheckBox_->setObjectName("kotoriSupportReminder");
 +      QSettings reminder(KotoriSupportReminderPath(), QSettings::IniFormat);
 +      kotoriSupportReminderCheckBox_->setChecked(
@@ -33413,10 +33413,10 @@ index 000000000..4d032941f
 +}  // namespace mozc
 diff --git a/src/gui/config_dialog/kotori_settings_data.h b/src/gui/config_dialog/kotori_settings_data.h
 new file mode 100644
-index 000000000..15b999a85
+index 000000000..0c3b332bb
 --- /dev/null
 +++ b/src/gui/config_dialog/kotori_settings_data.h
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,91 @@
 +// Copyright 2026, Asteria contributors (BSD-3-Clause, same as Mozc)
 +// 設定画面(Qt の画面と HTML の画面)が共有する、AI の状態・GPU・使い方の数字(docs/adr/0084)。
 +
@@ -33438,9 +33438,10 @@ index 000000000..15b999a85
 +namespace mozc {
 +namespace gui {
 +
-+// 応援のページ(設定画面のボタン・応援のお願いの通知から開く)。
++// 応援のページ(設定画面のボタンと、応援のお願いの窓から開く)。受け取るサービスが変わっても、このページの中のリンクを
++// 替えればよいので、アプリからは公式サイトだけを開く(docs/adr/0113)。
 +inline constexpr char kKotoriSupportUrl[] =
-+    "https://buy.stripe.com/cNi14m7jRdq005f0781ZS08";
++    "https://stemstudio.dev/asteria/support?from=app";
 +
 +// Windows のハイコントラストが有効か。有効なら Asteria の配色を当てず、Windows の配色に従う
 +// (docs/adr/0028、改善案 14)。
@@ -34088,10 +34089,10 @@ index 000000000..40ffc07f0
 +}  // namespace mozc
 diff --git a/src/gui/config_dialog/kotori_web_settings.h b/src/gui/config_dialog/kotori_web_settings.h
 new file mode 100644
-index 000000000..c1da37975
+index 000000000..bb200263c
 --- /dev/null
 +++ b/src/gui/config_dialog/kotori_web_settings.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,82 @@
 +// Copyright 2026, Asteria contributors (BSD-3-Clause, same as Mozc)
 +// HTML で作った設定画面を、Edge の表示部品(WebView2)で開く窓(docs/adr/0084)。
 +//
@@ -34124,6 +34125,8 @@ index 000000000..c1da37975
 + public:
 +  // この PC で WebView2 の実行環境が使えるか。
 +  static bool Available();
++  // 設定の asteria_settings_theme と Windows の明るさから、明るい配色にするか。応援のお願いの窓でも使う。
++  static bool InitialLight();
 +
 +  // on_failure: WebView2 を作れなかったとき(窓を閉じる前に)呼ぶ。今までの設定画面を開くのに使う。
 +  explicit KotoriWebSettingsWindow(std::function<void()> on_failure);
@@ -34159,9 +34162,6 @@ index 000000000..c1da37975
 +  void Dispatch(const QString &message);
 +  void Reply(int id, const QJsonObject &result);
 +  void ApplyTheme();
-+  // 設定の asteria_settings_theme と Windows の明るさから、明るい配色にするか。
-+  static bool InitialLight();
-+
 +  std::function<void()> on_failure_;
 +  std::unique_ptr<client::ClientInterface> client_;
 +  std::unique_ptr<KotoriSettingsBridge> bridge_;
@@ -35219,10 +35219,10 @@ index 000000000..2329568d5
 +.recent-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 diff --git a/src/gui/config_dialog/web/settings.js b/src/gui/config_dialog/web/settings.js
 new file mode 100644
-index 000000000..1e996aebd
+index 000000000..0f1811f54
 --- /dev/null
 +++ b/src/gui/config_dialog/web/settings.js
-@@ -0,0 +1,1388 @@
+@@ -0,0 +1,1394 @@
 +// Asteria の設定画面(docs/adr/0084)。
 +// 設定は変えたらすぐ保存する(元に戻すときは同じ所で戻す)。保存・読み込みは WebView2 の
 +// メッセージで mozc_tool の KotoriSettingsBridge に頼む。WebView2 の外(ブラウザーでの確認)では
@@ -35585,7 +35585,7 @@ index 000000000..1e996aebd
 +        },
 +        {
 +          title: 'お知らせ', items: [
-+            { type: 'env', key: 'supportReminder', label: 'GitHub での応援のお願いを通知で出す', desc: '3 日に 1 回です。' },
++            { type: 'env', key: 'supportReminder', label: '使い方のふりかえりと、応援のお願いを出す', desc: '画面の右下に小さな窓で出します。使い始めて 3 日後と 14 日後、その後は 2 週間ごとです。「応援する」を押すと、次は 90 日後になります。' },
 +          ],
 +        },
 +        {
@@ -36365,8 +36365,9 @@ index 000000000..1e996aebd
 +    page.append(h('section', { class: 'group', 'aria-label': '今日' },
 +      h('h2', { class: 'group-title', text: '今日' }), homeEls.tiles));
 +
++    homeEls.support = h('span', { text: '気に入ったら、応援をお願いします。' });
 +    page.append(h('div', { class: 'support-line' },
-+      h('span', { text: '気に入ったら、応援をお願いします。' }),
++      homeEls.support,
 +      h('button', { class: 'btn', type: 'button', text: '応援する', onclick: () => call('open', { target: 'support' }) })));
 +    updateHome();
 +  }
@@ -36455,6 +36456,11 @@ index 000000000..1e996aebd
 +      el.querySelector('.tile-total').textContent = tile.total;
 +      el.setAttribute('aria-label', `${tile.title} ${tile.value}、${tile.total}`);
 +    });
++    // 「累計 15,298回」から数だけを取り出す。まだ使い始めなら、元の文のまま。
++    const total = /[\d,]+/.exec((usage[0] && usage[0].total) || '');
++    if (total && Number(total[0].replace(/,/g, '')) >= 100) {
++      homeEls.support.textContent = `これまでに ${total[0]} 回変換しました。開発を続けるための応援をお願いします。`;
++    }
 +  }
 +
 +  let statusTimer = 0;
@@ -36633,7 +36639,7 @@ index 389e999bc..253e207ae 100644
  
    if (!window.IsAvailable()) {
 diff --git a/src/gui/tool/BUILD.bazel b/src/gui/tool/BUILD.bazel
-index 1c4726b0c..ba7b4dd48 100644
+index 1c4726b0c..484911f2f 100644
 --- a/src/gui/tool/BUILD.bazel
 +++ b/src/gui/tool/BUILD.bazel
 @@ -31,6 +31,7 @@ load(
@@ -36644,18 +36650,20 @@ index 1c4726b0c..ba7b4dd48 100644
      "mozc_select",
      "mozc_win32_cc_prod_binary",
      "mozc_win32_resource_from_template",
-@@ -58,16 +59,20 @@ mozc_cc_library(
+@@ -58,20 +59,27 @@ mozc_cc_library(
  
  mozc_cc_qt_library(
      name = "mozc_tool_lib",
-+    linkopts = mozc_select(windows = ["runtimeobject.lib", "ole32.lib"]),
++    linkopts = mozc_select(windows = ["ole32.lib", "shell32.lib"]),
      srcs = [
          "mozc_tool_libmain.cc",
 +        "kotori_support_reminder.cc",
++        "kotori_support_window.cc",
      ],
      hdrs = [
          "mozc_tool_libmain.h",
 +        "kotori_support_reminder.h",
++        "kotori_support_window.h",
      ],
      deps = [
          "//base:const",
@@ -36665,7 +36673,12 @@ index 1c4726b0c..ba7b4dd48 100644
          "//base:run_level",
          "//base:system_util",
          "//base:util",
-@@ -115,6 +120,10 @@ mozc_win32_resource_from_template(
+         "//base:version",
++        "//config:config_handler",
+         "//gui/about_dialog",
+         "//gui/administration_dialog",
+         "//gui/base:gui_base",
+@@ -115,6 +123,10 @@ mozc_win32_resource_from_template(
      manifests = [
          "mozc_tool.exe.manifest",
      ],
@@ -36676,12 +36689,12 @@ index 1c4726b0c..ba7b4dd48 100644
      tags = MOZC_TAGS.WIN_ONLY,
      target_compatible_with = ["@platforms//os:windows"],
  )
-@@ -159,3 +168,14 @@ mozc_macos_qt_application(
+@@ -159,3 +171,14 @@ mozc_macos_qt_application(
      bundle_name = BRANDING + "Prelauncher",
      deps = [":mozc_tool_main_lib"],
  )
 +
-+# Kotori: ブラウザーを開かずに応援案内の保存・再表示・終了を検証する。
++# Asteria: 窓も画面に出さずに、いつ何を頼むか・窓の文とボタンを確かめる。
 +mozc_cc_test(
 +    name = "kotori_support_reminder_test",
 +    size = "small",
@@ -36693,96 +36706,181 @@ index 1c4726b0c..ba7b4dd48 100644
 +)
 diff --git a/src/gui/tool/kotori_support_reminder.cc b/src/gui/tool/kotori_support_reminder.cc
 new file mode 100644
-index 000000000..460cc72fd
+index 000000000..6c51f8b04
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.cc
-@@ -0,0 +1,228 @@
-+// Kotori: Windowsの通知センターに届く応援のお願い(3日ごと。kotori_support_reminder.h)。
+@@ -0,0 +1,349 @@
++// Asteria: 使い方のふりかえりと、応援のお願い(kotori_support_reminder.h)。
 +#include "gui/tool/kotori_support_reminder.h"
++
 +#include <QApplication>
 +#include <QDateTime>
 +#include <QDesktopServices>
++#include <QFile>
++#include <QLocale>
 +#include <QTimer>
++#include <QUrlQuery>
++#include <algorithm>
++#include <iterator>
++#include <memory>
++
 +#include "base/process_mutex.h"
 +#include "base/system_util.h"
++#include "config/config_handler.h"
++#include "gui/config_dialog/kotori_settings_data.h"
++#include "gui/config_dialog/kotori_web_settings.h"
++#include "gui/tool/kotori_support_window.h"
++
 +#ifdef _WIN32
 +#include <windows.h>
 +#include <appmodel.h>
-+#include <roapi.h>
-+#include <windows.data.xml.dom.h>
-+#include <windows.ui.notifications.h>
 +#include <notificationactivationcallback.h>
++#include <shellapi.h>
 +#include <wrl.h>
-+#include <wrl/wrappers/corewrappers.h>
-+#endif
++#endif  // _WIN32
++
 +namespace mozc::gui {
++
++SupportUsage ParseSupportUsage(const QByteArray &file) {
++  SupportUsage usage;
++  for (const QByteArray &raw : file.split('\n')) {
++    const QByteArray line = raw.trimmed();
++    const qsizetype equals = line.indexOf('=');
++    bool ok = false;
++    const qint64 number = line.mid(equals + 1).toLongLong(&ok);
++    if (equals <= 0 || !ok || number < 0) continue;
++    const QByteArray key = line.left(equals);
++    if (key == "total_conversions") usage.conversions = number;
++    if (key == "total_first_kept") usage.first_kept = number;
++    if (key == "total_wait_count") usage.wait_count = number;
++    if (key == "total_wait_ms") usage.wait_ms = number;
++  }
++  return usage;
++}
++
 +bool SupportReminderState::Enabled() {
 +  settings_.sync();
-+  return settings_.status() == QSettings::NoError && !settings_.value("disabled", false).toBool();
++  return settings_.status() == QSettings::NoError &&
++         !settings_.value("disabled", false).toBool();
 +}
-+bool SupportReminderState::Due(qint64 now) {
++
++bool SupportReminderState::Defer(qint64 until) {
++  settings_.setValue("next_prompt_utc", until);
 +  settings_.sync();
-+  if (settings_.status() != QSettings::NoError || settings_.value("disabled", false).toBool()) {
-+    return false;
++  return settings_.status() == QSettings::NoError;
++}
++
++SupportAsk SupportReminderState::Due(qint64 now, const SupportUsage &usage) {
++  if (!Enabled()) return SupportAsk::kNone;
++  if (!settings_.contains("first_use_utc")) {
++    // 前の版から使っている人は、いつ使い始めたか分からない。日数は足りているとみなし、変換した回数で決める。
++    const bool used_before = settings_.contains("next_prompt_utc");
++    settings_.setValue("first_use_utc", used_before ? qint64{0} : now);
++    if (!used_before) {
++      Defer(now + kSupportStarDelay);
++      return SupportAsk::kNone;
++    }
 +  }
-+  // 初めて動いたときは、使い始めてから3日後に最初のお願いを出す。
-+  if (!settings_.contains("next_prompt_utc")) {
-+    Defer(now, kSupportFirstDelaySeconds);
-+    return false;
++  if (now < settings_.value("next_prompt_utc", 0).toLongLong()) {
++    return SupportAsk::kNone;
 +  }
-+  return now >= settings_.value("next_prompt_utc", 0).toLongLong();
++  SupportAsk ask = SupportAsk::kNone;
++  if (now >= settings_.value("first_use_utc").toLongLong() + kSupportMoneyDelay &&
++      usage.conversions >= kSupportMoneyConversions) {
++    ask = SupportAsk::kMoney;
++  } else if (!settings_.value("star_asked", false).toBool() &&
++             usage.conversions >= kSupportStarConversions) {
++    ask = SupportAsk::kStar;
++  }
++  // 前に頼んでから、ほとんど使っていない人には頼まない。学習したことを消すと、回数は数え直しになる。
++  const qint64 asked = settings_.value("asked_conversions", 0).toLongLong();
++  const bool rarely_used = usage.conversions >= asked && asked > 0 &&
++                           usage.conversions - asked < kSupportRecentConversions;
++  if (ask == SupportAsk::kNone || rarely_used) {
++    Defer(now + kSupportRecheck);
++    return SupportAsk::kNone;
++  }
++  return ask;
 +}
-+bool SupportReminderState::Defer(qint64 now, qint64 seconds) {
-+  settings_.setValue("next_prompt_utc", now + seconds);
-+  settings_.sync();
-+  return settings_.status() == QSettings::NoError;
++
++bool SupportReminderState::MarkShown(qint64 now) {
++  settings_.setValue("last_shown_utc", now);
++  return Defer(now + kSupportUnanswered);
 +}
-+bool SupportReminderState::RecordAttempt(qint64 now, qint32 result) {
-+  settings_.setValue("last_attempt_utc", now);
-+  settings_.setValue("last_result",
-+      QStringLiteral("0x%1").arg(static_cast<quint32>(result), 8, 16, QLatin1Char('0')));
-+  if (result < 0) settings_.setValue("next_prompt_utc", now + kSupportRetrySeconds);
-+  settings_.sync();
-+  return settings_.status() == QSettings::NoError;
++
++bool SupportReminderState::Answer(SupportAsk ask, SupportAction action,
++                                  qint64 now, const SupportUsage &usage) {
++  if (action == SupportAction::kShare) return true;  // 窓はそのまま残る。
++  settings_.setValue("asked_conversions", usage.conversions);
++  if (action == SupportAction::kStop) settings_.setValue("disabled", true);
++  if (ask == SupportAsk::kStar) settings_.setValue("star_asked", true);
++  if (action == SupportAction::kSupport) return Defer(now + kSupportAfterOpened);
++  if (ask == SupportAsk::kStar) {
++    // 次は開発の応援。使い始めて 14 日になるまで待ち、続けては出さない。
++    const qint64 first = settings_.value("first_use_utc", now).toLongLong();
++    return Defer(std::max(first + kSupportMoneyDelay, now + 7 * kSupportDay));
++  }
++  return Defer(now + (action == SupportAction::kStar ? kSupportAfterStar : kSupportAfterLater));
 +}
-+bool SupportReminderState::Disable() {
-+  settings_.setValue("disabled", true);
-+  settings_.sync();
-+  return settings_.status() == QSettings::NoError;
++
++QUrl SupportActionUrl(SupportAction action, const SupportUsage &usage) {
++  switch (action) {
++    case SupportAction::kStar:
++      return QUrl(QStringLiteral(
++          "https://github.com/aruiki/Asteria-Japanese-IME"));
++    case SupportAction::kSupport:
++      return QUrl(QString::fromUtf8(kKotoriSupportUrl));
++    case SupportAction::kShare: {
++      // 投稿の下書きを開くだけで、送るかどうかは本人が決める。入れるのは回数だけ。
++      QUrl url(QStringLiteral("https://x.com/intent/post"));
++      QUrlQuery query;
++      query.addQueryItem(
++          QStringLiteral("text"),
++          QString::fromUtf8("Asteria日本語入力で、これまでに %1 回変換しました。")
++              .arg(QLocale(QLocale::Japanese).toString(usage.conversions)));
++      query.addQueryItem(QStringLiteral("url"),
++                         QStringLiteral("https://stemstudio.dev/asteria"));
++      url.setQuery(query);
++      return url;
++    }
++    default:
++      return QUrl();
++  }
 +}
-+bool HandleSupportAction(SupportReminderState &state, const QString &action,
-+    qint64 now, const std::function<bool(const QUrl &)> &open) {
++
++bool HandleOldSupportToast(SupportReminderState &state, const QString &action,
++                           qint64 now, const SupportUsage &usage,
++                           const std::function<bool(const QUrl &)> &open) {
 +  if (!state.Enabled()) return false;
-+  if (action == QStringLiteral("later")) return state.Defer(now);
++  if (action == QStringLiteral("later")) return true;
 +  if (action != QStringLiteral("github")) return false;
-+  const QUrl url(QStringLiteral("https://github.com/aruiki/Asteria-Japanese-IME"));
-+  return open(url) && state.Defer(now, kSupportAfterGithubSeconds);
++  return open(SupportActionUrl(SupportAction::kStar, usage)) &&
++         state.Answer(SupportAsk::kMoney, SupportAction::kStar, now, usage);
 +}
-+QString SupportToastXml() {
-+  return QStringLiteral(
-+      "<toast launch='github'><visual><binding template='ToastGeneric'>"
-+      "<text>Asteriaの使い心地はいかがですか？</text>"
-+      "<text>気に入っていただけたら、GitHubのStarで応援をお願いします。</text>"
-+      "</binding></visual><actions>"
-+      "<action content='GitHubで応援する' arguments='github' activationType='foreground'/>"
-+      "<action content='いいえ（3日後に再表示）' arguments='later' activationType='foreground'/>"
-+      "</actions><audio silent='true'/></toast>");
-+}
++
 +}  // namespace mozc::gui
++
 +namespace {
-+QString StatePath() {
-+  return QString::fromStdString(mozc::SystemUtil::GetUserProfileDirectory()) +
-+      QStringLiteral("/support-reminder.ini");
++
++using mozc::gui::SupportAction;
++using mozc::gui::SupportAsk;
++using mozc::gui::SupportUsage;
++
++SupportUsage ReadUsage() {
++  QFile file(QString::fromStdString(mozc::SystemUtil::GetUserProfileDirectory()) +
++             QStringLiteral("/asteria_usage.txt"));
++  if (!file.open(QIODevice::ReadOnly) || file.size() > 8192) return {};
++  return mozc::gui::ParseSupportUsage(file.readAll());
 +}
++
 +#ifdef _WIN32
-+using Microsoft::WRL::ComPtr;
++constexpr wchar_t kAumid[] = L"Aruiki.Asteria.Support";
++using Microsoft::WRL::ClassicCom;
 +using Microsoft::WRL::RuntimeClass;
 +using Microsoft::WRL::RuntimeClassFlags;
-+using Microsoft::WRL::ClassicCom;
-+using Microsoft::WRL::Wrappers::HStringReference;
-+constexpr wchar_t kAumid[] = L"Aruiki.Asteria.Support";
 +// Kotori: MSIのShortcutProperty/LocalServer32と一致させる。
 +const CLSID kActivator = {0x378f9411, 0x77e0, 0x46bd, {0x9e, 0x01, 0xa0, 0xa1, 0x4e, 0xf9, 0x53, 0x91}};
++// 前の版が通知センターに残したお願いのボタンを受ける。新しい通知は、もう出さない。
 +class Activator final : public RuntimeClass<RuntimeClassFlags<ClassicCom>, INotificationActivationCallback> {
 + public:
 +  HRESULT STDMETHODCALLTYPE Activate(LPCWSTR app_id, LPCWSTR args,
@@ -36792,8 +36890,9 @@ index 000000000..460cc72fd
 +    if (action != QStringLiteral("github") && action != QStringLiteral("later")) return E_INVALIDARG;
 +    // COMのスレッドではQtや設定ファイルを触らない。
 +    QMetaObject::invokeMethod(QCoreApplication::instance(), [action] {
-+      mozc::gui::SupportReminderState state(StatePath());
-+      mozc::gui::HandleSupportAction(state, action, QDateTime::currentSecsSinceEpoch(), QDesktopServices::openUrl);
++      mozc::gui::SupportReminderState state(mozc::gui::KotoriSupportReminderPath());
++      mozc::gui::HandleOldSupportToast(state, action, QDateTime::currentSecsSinceEpoch(),
++                                       ReadUsage(), QDesktopServices::openUrl);
 +      QCoreApplication::quit();
 +    }, Qt::QueuedConnection);
 +    return S_OK;
@@ -36808,8 +36907,9 @@ index 000000000..460cc72fd
 +  }
 +  HRESULT STDMETHODCALLTYPE LockServer(BOOL) override { return S_OK; }
 +};
++
 +// IME を最初に使ったアプリが AppContainer(スタートの検索など)やパッケージのアプリだと、そこから起動された
-+// この常駐も同じ制限の中で動き、通知を出せないまま「1つだけ動かす」ための排他を持ち続けてしまう。そのときは
++// この常駐も同じ制限の中で動き、窓を出せないまま「1つだけ動かす」ための排他を持ち続けてしまう。そのときは
 +// すぐ終わり、次にふつうのアプリから起動されるのを待つ。
 +bool InSandboxedProcess() {
 +  HANDLE token = nullptr;
@@ -36823,41 +36923,120 @@ index 000000000..460cc72fd
 +  UINT32 length = 0;
 +  return ::GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE;
 +}
-+HRESULT ShowSupportToast() {
-+  using namespace ABI::Windows::Data::Xml::Dom;
-+  using namespace ABI::Windows::UI::Notifications;
-+  ComPtr<IInspectable> instance;
-+  HRESULT hr = RoActivateInstance(HStringReference(RuntimeClass_Windows_Data_Xml_Dom_XmlDocument).Get(), &instance);
-+  if (FAILED(hr)) return hr;
-+  ComPtr<IXmlDocument> document;
-+  ComPtr<IXmlDocumentIO> io;
-+  if (FAILED(hr = instance.As(&document)) || FAILED(hr = instance.As(&io))) return hr;
-+  const std::wstring xml = mozc::gui::SupportToastXml().toStdWString();
-+  if (FAILED(hr = io->LoadXml(HStringReference(xml.c_str()).Get()))) return hr;
-+  ComPtr<IToastNotificationManagerStatics> manager;
-+  if (FAILED(hr = RoGetActivationFactory(HStringReference(RuntimeClass_Windows_UI_Notifications_ToastNotificationManager).Get(), IID_PPV_ARGS(&manager)))) return hr;
-+  ComPtr<IToastNotifier> notifier;
-+  if (FAILED(hr = manager->CreateToastNotifierWithId(HStringReference(kAumid).Get(), &notifier))) return hr;
-+  // 一度も通知を出したことがないアプリでは、Windows は設定を「見つからない」(0x80070490)と返す。
-+  // これを失敗として扱うと最初の通知を永久に出せない(Issue: 3日たっても届かない)。設定が取れて、
-+  // 利用者が止めているときだけ出さない。
-+  NotificationSetting setting = NotificationSetting_Enabled;
-+  if (SUCCEEDED(notifier->get_Setting(&setting)) && setting != NotificationSetting_Enabled) {
-+    return S_FALSE;
-+  }
-+  ComPtr<IToastNotificationFactory> factory;
-+  if (FAILED(hr = RoGetActivationFactory(HStringReference(RuntimeClass_Windows_UI_Notifications_ToastNotification).Get(), IID_PPV_ARGS(&factory)))) return hr;
-+  ComPtr<IToastNotification> toast;
-+  if (FAILED(hr = factory->CreateToastNotification(document.Get(), &toast))) return hr;
-+  // 古い案内を通知センターに積み重ねない。
-+  ComPtr<IToastNotification2> toast2;
-+  if (FAILED(hr = toast.As(&toast2))) return hr;
-+  if (FAILED(hr = toast2->put_Tag(HStringReference(L"support").Get()))) return hr;
-+  if (FAILED(hr = toast2->put_Group(HStringReference(L"asteria").Get()))) return hr;
-+  return notifier->Show(toast.Get());
++// 前にある窓が、枠もなく画面の全体を覆っているか。デスクトップは数えない。
++bool FrontCoversScreen() {
++  const HWND front = ::GetForegroundWindow();
++  if (front == nullptr || front == ::GetShellWindow()) return false;
++  wchar_t name[16] = {};
++  ::GetClassNameW(front, name, static_cast<int>(std::size(name)));
++  if (wcscmp(name, L"Progman") == 0 || wcscmp(name, L"WorkerW") == 0) return false;
++  // タスクバーを隠している PC では、ふつうに広げた窓も画面の全体を覆う。題の帯があれば全画面ではない。
++  if ((::GetWindowLongW(front, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
++  MONITORINFO monitor = {sizeof(MONITORINFO)};
++  RECT window = {}, both = {};
++  return ::GetWindowRect(front, &window) &&
++         ::GetMonitorInfoW(::MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &monitor) &&
++         ::IntersectRect(&both, &window, &monitor.rcMonitor) &&
++         ::EqualRect(&both, &monitor.rcMonitor);
 +}
-+#endif
++
++// 全画面のアプリ(ゲーム・動画・発表)が前にあるか。分からなければ、あるとみなす。
++bool FullScreenApp() {
++  // Windows は、使い始めの 1 時間などの「静かにする時間」には、全画面かどうかを答えない。窓も自分で見る。
++  if (FrontCoversScreen()) return true;
++  QUERY_USER_NOTIFICATION_STATE state = QUNS_BUSY;
++  if (FAILED(::SHQueryUserNotificationState(&state))) return true;
++  return state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN ||
++         state == QUNS_PRESENTATION_MODE;
++}
++
++// 画面のロックや管理者の確認の間は、窓を出しても見えない。
++bool DesktopUsable() {
++  HDESK desktop = ::OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
++  if (desktop == nullptr) return false;
++  wchar_t name[64] = {};
++  DWORD needed = 0;
++  const bool usable =
++      ::GetUserObjectInformationW(desktop, UOI_NAME, name, sizeof(name), &needed) &&
++      wcscmp(name, L"Default") == 0;
++  ::CloseDesktop(desktop);
++  return usable;
++}
++
++// 打っている途中に出さないよう、キーとマウスが 15 秒止まるのを待つ。
++bool HandsOff() {
++  LASTINPUTINFO input = {sizeof(LASTINPUTINFO)};
++  return ::GetLastInputInfo(&input) &&
++         ::GetTickCount() - input.dwTime >= 15000;
++}
++#else
++bool FullScreenApp() { return false; }
++bool DesktopUsable() { return true; }
++bool HandsOff() { return true; }
++#endif  // _WIN32
++
 +}  // namespace
++
++int RunKotoriSupportReminder(int argc, char *argv[]) {
++#ifdef _WIN32
++  if (InSandboxedProcess()) return 0;
++#endif  // _WIN32
++  mozc::ProcessMutex mutex("support_reminder");
++  if (!mutex.Lock()) return 0;
++  mozc::gui::SupportReminderState state(mozc::gui::KotoriSupportReminderPath());
++  if (!state.Enabled()) return 0;
++  QApplication app(argc, argv);
++  app.setQuitOnLastWindowClosed(false);
++
++  static constexpr int kHour = 60 * 60 * 1000;
++  std::unique_ptr<mozc::gui::SupportWindow> window;
++  QTimer waiting;  // 頼む日になるのを待つ
++  QTimer showing;  // 窓を出している間の見張り
++
++  const auto close = [&] {
++    showing.stop();
++    if (!state.Enabled()) {
++      QObject::connect(window.get(), &QObject::destroyed, &app, &QCoreApplication::quit);
++    } else {
++      waiting.start(kHour);
++    }
++    window.release()->Dismiss();
++  };
++  QObject::connect(&showing, &QTimer::timeout, &app, [&] {
++    if (window == nullptr) return;
++    if (!state.Enabled()) return close();  // 設定で切られた
++    // 全画面の間は隠し、終わったらまた出す。
++    const bool hide = FullScreenApp();
++    if (hide == window->isVisible()) {
++      hide ? window->hide() : window->ShowAtCorner();
++    }
++  });
++  QObject::connect(&waiting, &QTimer::timeout, &app, [&] {
++    if (!state.Enabled()) return app.quit();
++    const qint64 now = QDateTime::currentSecsSinceEpoch();
++    const SupportUsage usage = ReadUsage();
++    const SupportAsk ask = state.Due(now, usage);
++    if (ask == SupportAsk::kNone) return waiting.setInterval(kHour);
++    waiting.setInterval(5000);
++    if (!HandsOff() || !DesktopUsable() || FullScreenApp()) return;
++    if (!state.MarkShown(now)) return app.quit();
++    waiting.stop();
++    mozc::config::ConfigHandler::Reload();  // 配色を変えた後かもしれない
++    window = std::make_unique<mozc::gui::SupportWindow>(
++        ask, usage, mozc::gui::SupportWindowColors(mozc::gui::KotoriWebSettingsWindow::InitialLight()),
++        [&, ask, usage](SupportAction action) {
++          const QUrl url = mozc::gui::SupportActionUrl(action, usage);
++          if (!url.isEmpty() && !QDesktopServices::openUrl(url)) return;
++          state.Answer(ask, action, QDateTime::currentSecsSinceEpoch(), usage);
++          if (mozc::gui::SupportActionCloses(ask, action)) close();
++        });
++    window->ShowAtCorner();
++    showing.start(2000);
++  });
++  waiting.start(60000);
++  return app.exec();
++}
++
 +int RunKotoriSupportActivation(int argc, char *argv[]) {
 +#ifdef _WIN32
 +  QApplication app(argc, argv);
@@ -36880,209 +37059,896 @@ index 000000000..460cc72fd
 +  return 0;
 +#endif
 +}
-+int RunKotoriSupportReminder(int argc, char *argv[]) {
-+#ifdef _WIN32
-+  if (InSandboxedProcess()) return 0;
-+#endif
-+  mozc::ProcessMutex mutex("support_reminder");
-+  if (!mutex.Lock()) return 0;
-+  mozc::gui::SupportReminderState state(StatePath());
-+  if (!state.Enabled()) return 0;
-+  QApplication app(argc, argv);
-+  app.setQuitOnLastWindowClosed(false);
-+#ifdef _WIN32
-+  const HRESULT initialized = RoInitialize(RO_INIT_SINGLETHREADED);
-+  if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE) return 1;
-+#endif
-+  QTimer idle;
-+  QObject::connect(&idle, &QTimer::timeout, &app, [&] {
-+    const qint64 now = QDateTime::currentSecsSinceEpoch();
-+    if (!state.Enabled()) { app.quit(); return; }
-+    if (!state.Due(now)) { idle.setInterval(60 * 60 * 1000); return; }
-+    idle.setInterval(5000);
-+#ifdef _WIN32
-+    LASTINPUTINFO input = {sizeof(LASTINPUTINFO)};
-+    if (!GetLastInputInfo(&input) || GetTickCount() - input.dwTime < 15000) return;
-+    HDESK desktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
-+    if (desktop == nullptr) return;
-+    wchar_t name[64] = {};
-+    DWORD needed = 0;
-+    const bool usable = GetUserObjectInformationW(desktop, UOI_NAME, name, sizeof(name), &needed) && wcscmp(name, L"Default") == 0;
-+    CloseDesktop(desktop);
-+    if (!usable) return;
-+    // 無応答・閉じる・クラッシュも3日以内には再通知しない。
-+    if (!state.Due(now) || !state.Defer(now)) { app.quit(); return; }
-+    const HRESULT hr = ShowSupportToast();
-+    qInfo("Asteria support toast HRESULT=0x%08lx", static_cast<unsigned long>(hr));
-+    state.RecordAttempt(now, static_cast<qint32>(hr));
-+#endif
-+    idle.setInterval(60 * 60 * 1000);
-+  });
-+  idle.start(60000);
-+  const int result = app.exec();
-+#ifdef _WIN32
-+  if (SUCCEEDED(initialized)) RoUninitialize();
-+#endif
-+  return result;
-+}
 diff --git a/src/gui/tool/kotori_support_reminder.h b/src/gui/tool/kotori_support_reminder.h
 new file mode 100644
-index 000000000..be03eba76
+index 000000000..0746a424c
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,83 @@
++// Asteria: 使い方のふりかえりと、応援のお願い(docs/adr/0113)。
++//
++// 使った人の数字(変換した回数など)と応援のボタンを、画面の隅の窓に出す。Windows の通知は使わない。
++// 音がなく数秒で消えるので気づきにくく、Windows で通知を切っている人には届かない。
++//
++// - 使い始めて 3 日後に 1 回だけ、GitHub の Star を頼む。
++// - 14 日たち、1,000 回変換した人に、開発の応援を頼む。× なら 2 週間後、Star なら 30 日後、応援のページを開いたら 90 日後に、また頼む。
++// - ほとんど使っていない人には頼まない。設定か窓の「今後は表示しない」で止めた人には出さない。
++// - 数字はこの PC の中の記録から出す。どこへも送らない。
 +#ifndef MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
 +#define MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
++
++#include <QByteArray>
 +#include <QSettings>
 +#include <QString>
 +#include <QUrl>
 +#include <functional>
++
 +namespace mozc::gui {
-+// Asteria: 応援のお願いは、初めて動いてから3日後に出し、その後は3日ごと。「GitHubで応援する」を
-+// 押した後も30日後にもう一度出す(2026-10-24 利用者の指示)。以前の版で押して止めた人(disabled)には
-+// 「以後表示しない」と約束したので出さない。
-+inline constexpr qint64 kSupportFirstDelaySeconds = 3 * 24 * 60 * 60;
-+inline constexpr qint64 kSupportIntervalSeconds = 3 * 24 * 60 * 60;
-+inline constexpr qint64 kSupportAfterGithubSeconds = 30 * 24 * 60 * 60;
-+// 通知を出せなかった(Windows の通知の失敗)ときは、3日待たずに1時間後に出し直す。
-+inline constexpr qint64 kSupportRetrySeconds = 60 * 60;
++
++inline constexpr qint64 kSupportDay = 24 * 60 * 60;
++inline constexpr qint64 kSupportStarDelay = 3 * kSupportDay;
++inline constexpr qint64 kSupportMoneyDelay = 14 * kSupportDay;
++// × で閉じた人には 2 週間後、GitHub Star を押した人には 30 日後に、また頼む。
++inline constexpr qint64 kSupportAfterLater = 14 * kSupportDay;
++inline constexpr qint64 kSupportAfterStar = 30 * kSupportDay;
++// 応援のページを開いた人には、3 か月頼まない。応援したかどうかは、アプリからは分からない。
++inline constexpr qint64 kSupportAfterOpened = 90 * kSupportDay;
++// 答えないまま電源を切ったら、次の日にまた出す。まだあまり使っていなければ、3 日後に見直す。
++inline constexpr qint64 kSupportUnanswered = kSupportDay;
++inline constexpr qint64 kSupportRecheck = 3 * kSupportDay;
++inline constexpr qint64 kSupportStarConversions = 100;
++inline constexpr qint64 kSupportMoneyConversions = 1000;
++// 前の窓からこれより使っていなければ、頼まない。
++inline constexpr qint64 kSupportRecentConversions = 100;
++
++enum class SupportAsk { kNone, kStar, kMoney };
++enum class SupportAction { kLater, kStar, kShare, kSupport, kStop };
++
++// 変換サーバーが書く使い方の数字(session/kotori_usage_stats の累計)。
++struct SupportUsage {
++  qint64 conversions = 0;
++  qint64 first_kept = 0;
++  qint64 wait_count = 0;
++  qint64 wait_ms = 0;
++};
++SupportUsage ParseSupportUsage(const QByteArray &file);
++
++// いつ、何を頼むか。support-reminder.ini に書く。
 +class SupportReminderState {
 + public:
-+  explicit SupportReminderState(const QString &path) : settings_(path, QSettings::IniFormat) {}
++  explicit SupportReminderState(const QString &path)
++      : settings_(path, QSettings::IniFormat) {}
++
 +  bool Enabled();
-+  bool Due(qint64 now);
-+  bool Defer(qint64 now, qint64 seconds = kSupportIntervalSeconds);
-+  bool Disable();
-+  // 通知を出した結果(HRESULT)を残す。失敗なら1時間後に出し直す。原因を後から追えるよう、
-+  // 最後に試した時刻と結果を support-reminder.ini に書く。
-+  bool RecordAttempt(qint64 now, qint32 result);
++  // 今、頼むこと。頼まないなら kNone(次に見る時刻を決めておく)。
++  SupportAsk Due(qint64 now, const SupportUsage &usage);
++  // 窓を出す前に呼ぶ。書けなければ false(何度も出し続けないように、窓を出さない)。
++  bool MarkShown(qint64 now);
++  // 窓のボタンが押された。
++  bool Answer(SupportAsk ask, SupportAction action, qint64 now,
++              const SupportUsage &usage);
++
 + private:
++  bool Defer(qint64 until);
++
 +  QSettings settings_;
 +};
-+// Kotori: Windowsから来た引数は固定アクションのみ受け付ける。
-+bool HandleSupportAction(SupportReminderState &state, const QString &action,
-+    qint64 now, const std::function<bool(const QUrl &)> &open);
-+QString SupportToastXml();
++
++// ボタンで開くページ。開くものがなければ空。
++QUrl SupportActionUrl(SupportAction action, const SupportUsage &usage);
++
++// 前の版が Windows の通知センターに残したお願いのボタン(github・later)。ほかの引数は断る。
++bool HandleOldSupportToast(SupportReminderState &state, const QString &action,
++                           qint64 now, const SupportUsage &usage,
++                           const std::function<bool(const QUrl &)> &open);
++
 +}  // namespace mozc::gui
++
 +int RunKotoriSupportReminder(int argc, char *argv[]);
 +int RunKotoriSupportActivation(int argc, char *argv[]);
-+#endif
++
++#endif  // MOZC_GUI_TOOL_KOTORI_SUPPORT_REMINDER_H_
 diff --git a/src/gui/tool/kotori_support_reminder_test.cc b/src/gui/tool/kotori_support_reminder_test.cc
 new file mode 100644
-index 000000000..f4850c326
+index 000000000..053439082
 --- /dev/null
 +++ b/src/gui/tool/kotori_support_reminder_test.cc
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,272 @@
++// Asteria: 応援のお願いを、いつ、誰に、どんな文で出すか(docs/adr/0113)。
 +#include "gui/tool/kotori_support_reminder.h"
++
++#include <QApplication>
++#include <QFile>
++#include <QAbstractButton>
++#include <QPixmap>
 +#include <QTemporaryDir>
++#include <algorithm>
++#include <vector>
++
++#include "gui/config_dialog/kotori_settings_data.h"
++#include "gui/tool/kotori_support_window.h"
 +#include "testing/gunit.h"
++
 +namespace mozc::gui {
++namespace {
++
++constexpr qint64 kStart = 1'800'000'000;
++
++SupportUsage Used(qint64 conversions) {
++  return {.conversions = conversions,
++          .first_kept = conversions * 97 / 100,
++          .wait_count = conversions,
++          .wait_ms = conversions * 71};
++}
++
 +class SupportReminderTest : public testing::Test {
 + protected:
 +  QString Path() { return dir_.filePath("support-reminder.ini"); }
++  // 前の版(v5.18.1 まで)が残した設定ファイル。
++  void WriteOldFile(qint64 next_prompt) {
++    QSettings ini(Path(), QSettings::IniFormat);
++    ini.setValue("next_prompt_utc", next_prompt);
++  }
 +  QTemporaryDir dir_;
 +};
-+TEST_F(SupportReminderTest, NewProfileWaitsThreeDaysFirst) {
++
++TEST_F(SupportReminderTest, AsksForStarOnceAfterThreeDays) {
 +  SupportReminderState state(Path());
-+  EXPECT_FALSE(state.Due(100));
-+  EXPECT_FALSE(state.Due(100 + kSupportFirstDelaySeconds - 1));
-+  EXPECT_TRUE(state.Due(100 + kSupportFirstDelaySeconds));
-+}
-+TEST_F(SupportReminderTest, ThreeDayBoundary) {
-+  SupportReminderState state(Path());
-+  ASSERT_TRUE(state.Defer(100));
-+  EXPECT_FALSE(state.Due(100 + kSupportIntervalSeconds - 1));
-+  EXPECT_TRUE(state.Due(100 + kSupportIntervalSeconds));
-+  EXPECT_EQ(kSupportIntervalSeconds, 3 * 24 * 60 * 60);
-+}
-+TEST_F(SupportReminderTest, DeferSurvivesNewProcessAndClockRollback) {
-+  { SupportReminderState state(Path()); ASSERT_TRUE(state.Defer(1000)); }
-+  SupportReminderState reopened(Path());
-+  EXPECT_FALSE(reopened.Due(999));
-+  EXPECT_FALSE(reopened.Due(1000 + kSupportIntervalSeconds - 1));
-+  EXPECT_TRUE(reopened.Due(1000 + kSupportIntervalSeconds));
-+}
-+TEST_F(SupportReminderTest, GithubAsksAgainAfterThirtyDaysWithFixedUrl) {
-+  SupportReminderState state(Path());
-+  ASSERT_TRUE(state.Defer(0));
-+  QUrl opened;
-+  ASSERT_TRUE(HandleSupportAction(state, "github", 100, [&](const QUrl &url) { opened = url; return true; }));
-+  EXPECT_EQ(opened.toString(), QStringLiteral("https://github.com/aruiki/Asteria-Japanese-IME"));
-+  SupportReminderState reopened(Path());
-+  EXPECT_TRUE(reopened.Enabled());
-+  EXPECT_FALSE(reopened.Due(100 + kSupportAfterGithubSeconds - 1));
-+  EXPECT_TRUE(reopened.Due(100 + kSupportAfterGithubSeconds));
-+  EXPECT_EQ(kSupportAfterGithubSeconds, 30 * 24 * 60 * 60);
-+}
-+TEST_F(SupportReminderTest, EarlierPermanentStopIsKept) {
-+  SupportReminderState state(Path());
-+  ASSERT_TRUE(state.Disable());
-+  SupportReminderState reopened(Path());
-+  EXPECT_FALSE(reopened.Enabled());
-+  EXPECT_FALSE(reopened.Due(100 + 100 * kSupportAfterGithubSeconds));
-+}
-+TEST_F(SupportReminderTest, BrowserFailureAllowsRetry) {
-+  SupportReminderState state(Path());
-+  ASSERT_TRUE(state.Defer(0));
-+  EXPECT_FALSE(HandleSupportAction(state, "github", 100, [](const QUrl &) { return false; }));
-+  EXPECT_TRUE(state.Enabled());
-+  EXPECT_TRUE(state.Due(kSupportIntervalSeconds));
-+}
-+TEST_F(SupportReminderTest, NoDefersThreeDays) {
-+  SupportReminderState state(Path());
-+  EXPECT_TRUE(HandleSupportAction(state, "later", 200, [](const QUrl &) { ADD_FAILURE(); return false; }));
-+  EXPECT_TRUE(state.Enabled());
-+  EXPECT_FALSE(state.Due(200 + kSupportIntervalSeconds - 1));
-+  EXPECT_TRUE(state.Due(200 + kSupportIntervalSeconds));
-+}
-+TEST_F(SupportReminderTest, StorageFailureDoesNotRepeatedlyPrompt) {
-+  SupportReminderState state(dir_.path());
-+  EXPECT_FALSE(state.Defer(100));
-+  EXPECT_FALSE(state.Due(100));
-+}
-+TEST_F(SupportReminderTest, RejectsUnknownAndDisabledActions) {
-+  SupportReminderState state(Path());
-+  ASSERT_TRUE(state.Defer(0));
-+  int opened = 0;
-+  auto open = [&](const QUrl &) { ++opened; return true; };
-+  EXPECT_FALSE(HandleSupportAction(state, "https://evil.example", 100, open));
-+  EXPECT_TRUE(state.Due(kSupportIntervalSeconds));
-+  ASSERT_TRUE(state.Disable());
-+  EXPECT_FALSE(HandleSupportAction(state, "github", 100, open));
-+  EXPECT_FALSE(HandleSupportAction(state, "later", 100, open));
-+  EXPECT_EQ(opened, 0);
-+}
-+// 通知を出せなかったときは3日待たずに出し直し、結果を残す。出せたとき・利用者が Windows で
-+// 止めているとき(S_FALSE)は3日後のまま。
-+TEST_F(SupportReminderTest, FailedToastRetriesWithinAnHourAndIsRecorded) {
-+  SupportReminderState state(Path());
-+  ASSERT_TRUE(state.Defer(1000));
-+  ASSERT_TRUE(state.RecordAttempt(1000, static_cast<qint32>(0x80070490u)));
-+  EXPECT_FALSE(state.Due(1000 + kSupportRetrySeconds - 1));
-+  EXPECT_TRUE(state.Due(1000 + kSupportRetrySeconds));
-+  QSettings ini(Path(), QSettings::IniFormat);
-+  EXPECT_EQ(ini.value("last_result").toString(), QStringLiteral("0x80070490"));
-+  EXPECT_EQ(ini.value("last_attempt_utc").toLongLong(), 1000);
-+  for (const qint32 ok : {0, 1}) {
-+    SupportReminderState shown(Path());
-+    ASSERT_TRUE(shown.Defer(5000));
-+    ASSERT_TRUE(shown.RecordAttempt(5000, ok));
-+    EXPECT_FALSE(shown.Due(5000 + kSupportIntervalSeconds - 1));
-+    EXPECT_TRUE(shown.Due(5000 + kSupportIntervalSeconds));
++  EXPECT_EQ(state.Due(kStart, Used(500)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(kStart + 3 * kSupportDay - 1, Used(500)), SupportAsk::kNone);
++  const qint64 now = kStart + 3 * kSupportDay;
++  EXPECT_EQ(state.Due(now, Used(500)), SupportAsk::kStar);
++  ASSERT_TRUE(state.Answer(SupportAsk::kStar, SupportAction::kLater, now, Used(500)));
++  // Star を頼むのは 1 回だけ。1,000 回に届かない人には、その後も頼まない。
++  for (int day = 4; day < 200; ++day) {
++    EXPECT_EQ(state.Due(kStart + day * kSupportDay, Used(999)), SupportAsk::kNone);
 +  }
-+  EXPECT_EQ(kSupportRetrySeconds, 60 * 60);
 +}
-+TEST_F(SupportReminderTest, ToastHasNativeActionsAndSilentAudio) {
-+  const QString xml = SupportToastXml();
-+  EXPECT_TRUE(xml.contains("ToastGeneric"));
-+  EXPECT_TRUE(xml.contains("arguments='github'"));
-+  EXPECT_TRUE(xml.contains("arguments='later'"));
-+  EXPECT_TRUE(xml.contains("silent='true'"));
-+  EXPECT_TRUE(xml.contains(QString::fromUtf8("3日後")));
-+  EXPECT_FALSE(xml.contains(QString::fromUtf8("以後このお願いは表示されません")));
-+  EXPECT_FALSE(xml.contains("activationType='protocol'"));
++
++TEST_F(SupportReminderTest, AsksForMoneyAfterTwoWeeksAndAThousandConversions) {
++  SupportReminderState state(Path());
++  state.Due(kStart, Used(0));
++  const qint64 third = kStart + 3 * kSupportDay;
++  // 3 日目に 1,000 回を超えていても、まずは Star だけ。
++  ASSERT_EQ(state.Due(third, Used(3000)), SupportAsk::kStar);
++  ASSERT_TRUE(state.Answer(SupportAsk::kStar, SupportAction::kStar, third, Used(3000)));
++  EXPECT_EQ(state.Due(kStart + 14 * kSupportDay - 1, Used(9000)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(kStart + 14 * kSupportDay, Used(9000)), SupportAsk::kMoney);
 +}
++
++TEST_F(SupportReminderTest, WaitsAccordingToTheAnswer) {
++  const struct {
++    SupportAction action;
++    int days;
++  } cases[] = {{SupportAction::kLater, 14},
++               {SupportAction::kStar, 30},
++               {SupportAction::kSupport, 90}};
++  for (const auto &c : cases) {
++    QFile::remove(Path());
++    WriteOldFile(kStart);
++    {
++      SupportReminderState state(Path());
++      ASSERT_EQ(state.Due(kStart, Used(5000)), SupportAsk::kMoney);
++      ASSERT_TRUE(state.MarkShown(kStart));
++      ASSERT_TRUE(state.Answer(SupportAsk::kMoney, c.action, kStart, Used(5000)));
++    }
++    // PC を再起動しても覚えている。
++    SupportReminderState state(Path());
++    EXPECT_EQ(state.Due(kStart + c.days * kSupportDay - 1, Used(9000)), SupportAsk::kNone) << c.days;
++    EXPECT_EQ(state.Due(kStart + c.days * kSupportDay, Used(9000)), SupportAsk::kMoney) << c.days;
++  }
++}
++
++// 最初の窓で開発の応援まで進んだ人にも、3 か月頼まない。
++TEST_F(SupportReminderTest, SupportFromTheFirstWindow) {
++  SupportReminderState state(Path());
++  state.Due(kStart, Used(0));
++  const qint64 third = kStart + 3 * kSupportDay;
++  ASSERT_EQ(state.Due(third, Used(3000)), SupportAsk::kStar);
++  ASSERT_TRUE(state.Answer(SupportAsk::kStar, SupportAction::kSupport, third, Used(3000)));
++  EXPECT_EQ(state.Due(third + 90 * kSupportDay - 1, Used(9000)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(third + 90 * kSupportDay, Used(9000)), SupportAsk::kMoney);
++}
++
++// 前の版から使っている人は、使い始めた日が分からないので、変換した回数で決める。前に決めた日までは出さない。
++TEST_F(SupportReminderTest, PeopleFromEarlierVersions) {
++  WriteOldFile(kStart + kSupportDay);
++  SupportReminderState state(Path());
++  EXPECT_EQ(state.Due(kStart, Used(15298)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(kStart + kSupportDay, Used(15298)), SupportAsk::kMoney);
++
++  QFile::remove(Path());
++  WriteOldFile(kStart);
++  SupportReminderState few(Path());
++  EXPECT_EQ(few.Due(kStart, Used(300)), SupportAsk::kStar);
++}
++
++TEST_F(SupportReminderTest, DoesNotAskPeopleWhoRarelyUseIt) {
++  WriteOldFile(kStart);
++  SupportReminderState state(Path());
++  ASSERT_EQ(state.Due(kStart, Used(5000)), SupportAsk::kMoney);
++  ASSERT_TRUE(state.Answer(SupportAsk::kMoney, SupportAction::kLater, kStart, Used(5000)));
++  const qint64 later = kStart + 60 * kSupportDay;
++  EXPECT_EQ(state.Due(later, Used(5099)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(later + kSupportRecheck, Used(5100)), SupportAsk::kMoney);
++  // 入れただけで使っていない人。
++  QFile::remove(Path());
++  SupportReminderState unused(Path());
++  unused.Due(kStart, Used(0));
++  EXPECT_EQ(unused.Due(kStart + 30 * kSupportDay, Used(20)), SupportAsk::kNone);
++}
++
++TEST_F(SupportReminderTest, LearningResetDoesNotStopAsking) {
++  WriteOldFile(kStart);
++  SupportReminderState state(Path());
++  state.Due(kStart, Used(50000));
++  ASSERT_TRUE(state.Answer(SupportAsk::kMoney, SupportAction::kLater, kStart, Used(50000)));
++  EXPECT_EQ(state.Due(kStart + 30 * kSupportDay, Used(1200)), SupportAsk::kMoney);
++}
++
++// 答えないまま電源を切ったら、次の日にまた出す。
++TEST_F(SupportReminderTest, ComesBackTheNextDayWhenUnanswered) {
++  WriteOldFile(kStart);
++  SupportReminderState state(Path());
++  ASSERT_EQ(state.Due(kStart, Used(5000)), SupportAsk::kMoney);
++  ASSERT_TRUE(state.MarkShown(kStart));
++  EXPECT_EQ(state.Due(kStart + kSupportDay - 1, Used(5000)), SupportAsk::kNone);
++  EXPECT_EQ(state.Due(kStart + kSupportDay, Used(5000)), SupportAsk::kMoney);
++}
++
++TEST_F(SupportReminderTest, StopIsKept) {
++  WriteOldFile(kStart);
++  {
++    SupportReminderState state(Path());
++    state.Due(kStart, Used(5000));
++    ASSERT_TRUE(state.Answer(SupportAsk::kMoney, SupportAction::kStop, kStart, Used(5000)));
++  }
++  SupportReminderState state(Path());
++  EXPECT_FALSE(state.Enabled());
++  EXPECT_EQ(state.Due(kStart + 4000 * kSupportDay, Used(99999)), SupportAsk::kNone);
++}
++
++TEST_F(SupportReminderTest, NeverShowsWhenTheAnswerCannotBeSaved) {
++  SupportReminderState state(dir_.path());
++  EXPECT_FALSE(state.MarkShown(kStart));
++}
++
++TEST_F(SupportReminderTest, OldToastButtonsStillWork) {
++  WriteOldFile(kStart);
++  SupportReminderState state(Path());
++  std::vector<QString> opened;
++  const auto open = [&](const QUrl &url) {
++    opened.push_back(url.toString());
++    return true;
++  };
++  EXPECT_TRUE(HandleOldSupportToast(state, "later", kStart, Used(1), open));
++  EXPECT_FALSE(HandleOldSupportToast(state, "https://evil.example", kStart, Used(1), open));
++  EXPECT_TRUE(opened.empty());
++  EXPECT_TRUE(HandleOldSupportToast(state, "github", kStart, Used(1), open));
++  ASSERT_EQ(opened.size(), 1);
++  EXPECT_EQ(opened[0], QStringLiteral("https://github.com/aruiki/Asteria-Japanese-IME"));
++}
++
++TEST(SupportUsageTest, ReadsTotalsAndIgnoresTheRest) {
++  const SupportUsage usage = ParseSupportUsage(
++      "date=2026-12-29\ntoday_conversions=381\r\ntotal_conversions=15298\r\n"
++      "total_first_kept=14951\ntotal_wait_count=16144\ntotal_wait_ms=1148507\n"
++      "total_saved_ms=-5\nbroken\n=3\ntotal_conversions_x=9\n");
++  EXPECT_EQ(usage.conversions, 15298);
++  EXPECT_EQ(usage.first_kept, 14951);
++  EXPECT_EQ(usage.wait_count, 16144);
++  EXPECT_EQ(usage.wait_ms, 1148507);
++  EXPECT_EQ(ParseSupportUsage("total_conversions=-1\n").conversions, 0);
++}
++
++TEST(SupportUrlTest, OpensOnlyFixedPagesAndSendsOnlyTheCount) {
++  const SupportUsage usage = Used(15298);
++  EXPECT_EQ(SupportActionUrl(SupportAction::kSupport, usage).toString(),
++            QString::fromUtf8(kKotoriSupportUrl));
++  EXPECT_EQ(SupportActionUrl(SupportAction::kShare, usage).toString(),
++            QString::fromUtf8("https://x.com/intent/post?text=Asteria日本語入力で、これまでに 15,298 回変換しました。"
++                              "&url=https://stemstudio.dev/asteria"));
++  for (const SupportAction action : {SupportAction::kLater, SupportAction::kStop}) {
++    EXPECT_TRUE(SupportActionUrl(action, usage).isEmpty());
++  }
++}
++
++TEST(SupportNumbersTest, ThreeNumbersWithoutExaggeration) {
++  const auto numbers = SupportNumbers(
++      {.conversions = 15298, .first_kept = 14951, .wait_count = 16144, .wait_ms = 1148507});
++  EXPECT_EQ(numbers[0].value + numbers[0].unit, QString::fromUtf8("15,298回"));
++  EXPECT_EQ(numbers[1].value + numbers[1].unit, QStringLiteral("97%"));  // 97.7% を切り上げない
++  EXPECT_EQ(numbers[2].value + numbers[2].unit, QString::fromUtf8("0.07秒"));
++  EXPECT_EQ(SupportNumbers(Used(999999))[0].value, QStringLiteral("999,999"));
++  EXPECT_EQ(SupportNumbers(Used(1234567))[0].value + SupportNumbers(Used(1234567))[0].unit, QString::fromUtf8("123万回"));
++  EXPECT_EQ(SupportNumbers({})[1].value, QString::fromUtf8("—"));
++}
++
++class SupportWindowTest : public testing::Test {
++ protected:
++  static void SetUpTestSuite() {
++    // 画面なし(offscreen)では本物の字の幅が分からない。窓は一度も表示しないので、ふつうの Windows の部品で測る。
++    qputenv("QT_QPA_PLATFORM", "windows");
++    static int argc = 1;
++    static char name[] = "test";
++    static char *argv[] = {name, nullptr};
++    if (qApp == nullptr) new QApplication(argc, argv);
++  }
++};
++
++TEST_F(SupportWindowTest, EveryButtonAnswersAndFocusIsNotTaken) {
++  std::vector<SupportAction> pressed;
++  SupportWindow window(SupportAsk::kMoney, Used(15298), SupportWindowColors(true), [&](SupportAction action) { pressed.push_back(action); });
++  EXPECT_TRUE(window.windowFlags() & Qt::WindowDoesNotAcceptFocus);
++  EXPECT_TRUE(window.windowFlags() & Qt::WindowStaysOnTopHint);
++  EXPECT_TRUE(window.testAttribute(Qt::WA_ShowWithoutActivating));
++  for (QAbstractButton *button : window.findChildren<QAbstractButton *>()) button->click();
++  // ×(あとで)・応援する・Star・X・今後は表示しない。断るボタンは、いつもある。
++  const std::vector<SupportAction> expected = {SupportAction::kLater, SupportAction::kSupport, SupportAction::kStar,
++                                               SupportAction::kShare, SupportAction::kStop};
++  EXPECT_EQ(pressed, expected);
++  EXPECT_FALSE(SupportActionCloses(SupportAsk::kMoney, SupportAction::kStar));
++  EXPECT_FALSE(SupportActionCloses(SupportAsk::kMoney, SupportAction::kShare));
++  EXPECT_TRUE(SupportActionCloses(SupportAsk::kStar, SupportAction::kStar));
++  EXPECT_TRUE(SupportActionCloses(SupportAsk::kMoney, SupportAction::kSupport));
++}
++
++// 数字もボタンも、同じ幅で 3 つ並び、字がはみ出さない。ASTERIA_SHOT_DIR があれば、窓を画面に出さずに絵を書き出す(見た目の確認用)。
++TEST_F(SupportWindowTest, ThreeNumbersOverThreeButtons) {
++  const QString folder = qEnvironmentVariable("ASTERIA_SHOT_DIR");
++  const struct {
++    const char *name;
++    SupportAsk ask;
++    qint64 conversions;
++    bool light;
++  } cases[] = {{"star", SupportAsk::kStar, 812, true},
++               {"money", SupportAsk::kMoney, 15298, true},
++               {"money-dark", SupportAsk::kMoney, 15298, false},
++               {"most", SupportAsk::kMoney, 999999, false}};
++  for (const auto &c : cases) {
++    SupportWindow window(c.ask, Used(c.conversions), SupportWindowColors(c.light), [](SupportAction) {});
++    const QPixmap picture = window.grab();  // 中の部品の並びも決まる
++    const auto numbers = window.findChildren<QWidget *>(QStringLiteral("number"));
++    const auto buttons = window.findChildren<QAbstractButton *>(QStringLiteral("action"));
++    ASSERT_EQ(numbers.size(), 3);
++    ASSERT_EQ(buttons.size(), 3);
++    for (int i = 0; i < 3; ++i) {
++      EXPECT_EQ(numbers[i]->x(), buttons[i]->x()) << c.name;
++      EXPECT_EQ(numbers[i]->width(), buttons[i]->width()) << c.name;
++      EXPECT_GE(buttons[i]->width(), buttons[i]->minimumSizeHint().width()) << c.name;
++      EXPECT_GE(numbers[i]->width(), numbers[i]->minimumSizeHint().width()) << c.name;
++    }
++    if (!folder.isEmpty()) {
++      EXPECT_TRUE(picture.save(folder + "/" + c.name + ".png"));
++    }
++  }
++}
++
++}  // namespace
 +}  // namespace mozc::gui
+diff --git a/src/gui/tool/kotori_support_window.cc b/src/gui/tool/kotori_support_window.cc
+new file mode 100644
+index 000000000..8f8be2c8a
+--- /dev/null
++++ b/src/gui/tool/kotori_support_window.cc
+@@ -0,0 +1,453 @@
++// Asteria: 使った人の数字と、応援のボタンを出す窓(kotori_support_window.h)。
++#include "gui/tool/kotori_support_window.h"
++
++#include <QAbstractButton>
++#include <QCursor>
++#include <QEasingCurve>
++#include <QElapsedTimer>
++#include <QFont>
++#include <QFontMetricsF>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QLabel>
++#include <QLinearGradient>
++#include <QLocale>
++#include <QPainter>
++#include <QPainterPath>
++#include <QPalette>
++#include <QScreen>
++#include <QTimer>
++#include <QVBoxLayout>
++#include <QtMath>
++#include <utility>
++
++#include "gui/base/kotori_style.h"
++
++#ifdef _WIN32
++#include <windows.h>
++#endif  // _WIN32
++
++namespace mozc::gui {
++namespace {
++
++constexpr int kShadow = 20;    // 影のために、窓のまわりに空ける幅。画面の端からの間にもなる
++constexpr int kPadding = 16;
++constexpr int kColumn = 108;   // 数字とボタンの 1 つの幅
++constexpr int kGap = 8;
++constexpr int kWidth = kColumn * 3 + kGap * 2 + kPadding * 2;
++constexpr qreal kRadius = 26;
++constexpr qreal kButtonRadius = 14;
++
++QFont Font(int pixels, bool strong) {
++  QFont font;
++  // Noto Sans JP には中くらいの太さがなく、日本語だけが太くなりすぎる。英字と太さのそろう Yu Gothic UI を使う。
++  font.setFamilies({QStringLiteral("Segoe UI Variable Text"),
++                    QStringLiteral("Segoe UI"), QStringLiteral("Yu Gothic UI"),
++                    QStringLiteral("Meiryo UI")});
++  font.setWeight(strong ? QFont::DemiBold : QFont::Normal);
++  font.setPixelSize(pixels);
++  return font;
++}
++
++// 直線から角へ、曲がり方が少しずつ変わる四角。円弧をつないだ角丸より、角の始まりが目立たない。
++QPainterPath SmoothRect(const QRectF &r, qreal radius) {
++  const qreal e = qMin(radius * 1.5, qMin(r.width(), r.height()) / 2);
++  const qreal c = e * 0.187;  // 角の真ん中が、同じ半径の円弧と重なる
++  QPainterPath path;
++  path.moveTo(r.left() + e, r.top());
++  path.lineTo(r.right() - e, r.top());
++  path.cubicTo(r.right() - c, r.top(), r.right(), r.top() + c, r.right(), r.top() + e);
++  path.lineTo(r.right(), r.bottom() - e);
++  path.cubicTo(r.right(), r.bottom() - c, r.right() - c, r.bottom(), r.right() - e, r.bottom());
++  path.lineTo(r.left() + e, r.bottom());
++  path.cubicTo(r.left() + c, r.bottom(), r.left(), r.bottom() - c, r.left(), r.bottom() - e);
++  path.lineTo(r.left(), r.top() + e);
++  path.cubicTo(r.left(), r.top() + c, r.left() + c, r.top(), r.left() + e, r.top());
++  path.closeSubpath();
++  return path;
++}
++
++// 24x24 の枠に描いた絵。
++QPainterPath Heart() {
++  QPainterPath path;
++  path.moveTo(12, 20.4);
++  path.cubicTo(6.4, 16.6, 2.8, 13.2, 2.8, 9.2);
++  path.cubicTo(2.8, 6.3, 5.0, 4.2, 7.6, 4.2);
++  path.cubicTo(9.4, 4.2, 11.0, 5.1, 12, 6.7);
++  path.cubicTo(13.0, 5.1, 14.6, 4.2, 16.4, 4.2);
++  path.cubicTo(19.0, 4.2, 21.2, 6.3, 21.2, 9.2);
++  path.cubicTo(21.2, 13.2, 17.6, 16.6, 12, 20.4);
++  return path;
++}
++
++QPainterPath Star() {
++  QPolygonF points;
++  for (int i = 0; i < 10; ++i) {
++    const qreal r = i % 2 == 0 ? 8.9 : 4.0;
++    const qreal a = qDegreesToRadians(-90.0 + i * 36);
++    points << QPointF(12 + r * qCos(a), 12.6 + r * qSin(a));
++  }
++  QPainterPath path;
++  path.addPolygon(points);
++  path.closeSubpath();
++  return path;
++}
++
++QPainterPath Bubble() {
++  QPainterPath path, tail;
++  path.addRoundedRect(QRectF(2.8, 4.2, 18.4, 13.2), 5.4, 5.4);
++  tail.moveTo(6.6, 15.4);
++  tail.lineTo(6.6, 20.6);
++  tail.lineTo(12.4, 16.4);
++  tail.closeSubpath();
++  return path.united(tail);
++}
++
++// 数字 1 つ。名前を上に、数字と単位を下に置く。
++class Number : public QWidget {
++ public:
++  Number(QWidget *parent, const SupportNumber &number, const SupportColors &colors)
++      : QWidget(parent), number_(number), colors_(colors) {
++    setObjectName(QStringLiteral("number"));
++    setAccessibleName(number.name + QStringLiteral(" ") + number.value + number.unit);
++    setFixedSize(kColumn, 46);
++  }
++  QSize minimumSizeHint() const override {
++    return {qCeil(qMax(QFontMetricsF(NameFont()).horizontalAdvance(number_.name), ValueWidth())), 46};
++  }
++
++ protected:
++  void paintEvent(QPaintEvent *) override {
++    QPainter painter(this);
++    painter.setPen(colors_.faint);
++    painter.setFont(NameFont());
++    painter.drawText(QRectF(0, 0, width(), 16), Qt::AlignCenter, number_.name);
++    // 単位は小さくし、数字と同じ線にそろえる。
++    const qreal left = (width() - ValueWidth()) / 2;
++    painter.setPen(colors_.text);
++    painter.setFont(ValueFont());
++    painter.drawText(QPointF(left, 41), number_.value);
++    painter.setFont(UnitFont());
++    painter.drawText(QPointF(left + QFontMetricsF(ValueFont()).horizontalAdvance(number_.value) + 1, 41), number_.unit);
++  }
++
++ private:
++  static QFont NameFont() { return Font(12, false); }
++  static QFont UnitFont() { return Font(13, true); }
++  static QFont ValueFont() {
++    QFont font = Font(24, true);
++    font.setLetterSpacing(QFont::AbsoluteSpacing, -0.4);
++    return font;
++  }
++  qreal ValueWidth() const {
++    return QFontMetricsF(ValueFont()).horizontalAdvance(number_.value) + 1 +
++           QFontMetricsF(UnitFont()).horizontalAdvance(number_.unit);
++  }
++
++  const SupportNumber number_;
++  const SupportColors &colors_;
++};
++
++// 押せるもの。下の段のボタン(絵と字)・×・字だけのボタンを、同じ押し心地にそろえる。
++class Button : public QAbstractButton {
++ public:
++  enum Kind { kPrimary, kSecondary, kPlain, kClose };
++  Button(QWidget *parent, Kind kind, const QString &text, const QPainterPath &icon,
++         const SupportColors &colors, std::function<void()> on_click)
++      : QAbstractButton(parent), kind_(kind), icon_(icon), colors_(colors) {
++    setText(text);
++    setAccessibleName(text);
++    setObjectName(kind <= kSecondary ? QStringLiteral("action") : QString());
++    setCursor(Qt::PointingHandCursor);
++    setAttribute(Qt::WA_Hover);
++    QObject::connect(this, &QAbstractButton::clicked, this, std::move(on_click));
++    if (kind <= kSecondary) setFixedSize(kColumn, 60);
++    if (kind == kClose) setFixedSize(26, 26);
++    if (kind == kPlain) setFixedSize(minimumSizeHint().width() + 24, 30);
++  }
++  QSize sizeHint() const override { return size(); }
++  QSize minimumSizeHint() const override {
++    return {qCeil(QFontMetricsF(TextFont()).horizontalAdvance(text())), 20};
++  }
++
++ protected:
++  void paintEvent(QPaintEvent *) override {
++    QPainter painter(this);
++    painter.setRenderHint(QPainter::Antialiasing);
++    const QRectF box = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
++    if (kind_ == kPlain) {
++      painter.setPen(underMouse() ? colors_.text : colors_.faint);
++      painter.setFont(TextFont());
++      painter.drawText(rect(), Qt::AlignCenter, text());
++      return;
++    }
++    QPainterPath shape;
++    if (kind_ == kClose) {
++      shape.addEllipse(box);
++    } else {
++      shape = SmoothRect(box, kButtonRadius);
++    }
++    painter.fillPath(shape, kind_ == kPrimary ? colors_.tint : colors_.fill);
++    if (colors_.outline) {
++      painter.setPen(colors_.text);
++      painter.drawPath(shape);
++    }
++    if (isDown() || underMouse()) {
++      QColor over = kind_ == kPrimary ? QColor(Qt::black) : colors_.text;
++      over.setAlpha(isDown() ? 40 : 14);
++      painter.fillPath(shape, over);
++    }
++    if (kind_ == kClose) {
++      painter.setPen(QPen(colors_.faint, 1.8, Qt::SolidLine, Qt::RoundCap));
++      painter.drawLine(QPointF(9, 9), QPointF(17, 17));
++      painter.drawLine(QPointF(17, 9), QPointF(9, 17));
++      return;
++    }
++    const QColor ink = kind_ == kPrimary ? colors_.on_tint : colors_.tint_text;
++    painter.setPen(ink);
++    painter.setFont(TextFont());
++    painter.drawText(QRectF(0, 34, width(), 18), Qt::AlignCenter, text());
++    painter.translate((width() - 22) / 2.0, 9);
++    painter.scale(22 / 24.0, 22 / 24.0);
++    painter.setPen(QPen(ink, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    painter.setBrush(ink);
++    painter.drawPath(icon_);
++  }
++
++ private:
++  QFont TextFont() const {
++    return Font(12, kind_ != kPlain);
++  }
++
++  const Kind kind_;
++  const QPainterPath icon_;
++  const SupportColors &colors_;
++};
++
++// Asteria の印(月)。設定画面の左上と同じ形と色。
++class Mark : public QWidget {
++ public:
++  explicit Mark(QWidget *parent) : QWidget(parent) { setFixedSize(36, 36); }
++
++ protected:
++  void paintEvent(QPaintEvent *) override {
++    QPainter painter(this);
++    painter.setRenderHint(QPainter::Antialiasing);
++    painter.fillPath(SmoothRect(rect(), 9), Qt::black);
++    QPainterPath moon, away;
++    moon.addEllipse(QPointF(16, 16), 12, 12);
++    away.addEllipse(QPointF(19.2, 13.32), 10.6, 10.6);
++    QLinearGradient spectrum(4, 4, 28, 28);
++    spectrum.setColorAt(0, QColor(0x29, 0x97, 0xff));
++    spectrum.setColorAt(0.4, QColor(0x8e, 0x7b, 0xff));
++    spectrum.setColorAt(0.7, QColor(0xbf, 0x5a, 0xf2));
++    spectrum.setColorAt(1, QColor(0xff, 0x37, 0x5f));
++    painter.translate(6, 6);
++    painter.scale(24 / 32.0, 24 / 32.0);
++    painter.fillPath(moon.subtracted(away), spectrum);
++  }
++};
++
++// Windows の設定で動きを止めている人には、動かさずに出す。
++bool MotionAllowed() {
++#ifdef _WIN32
++  BOOL enabled = TRUE;
++  return !::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) ||
++         enabled;
++#else
++  return true;
++#endif  // _WIN32
++}
++
++// duration ミリ秒の間、step に 0〜1 を渡し続ける。同梱の Qt には QPropertyAnimation が入っていない。
++void Animate(QWidget *owner, int duration, std::function<void(qreal)> step) {
++  auto *timer = new QTimer(owner);
++  timer->setTimerType(Qt::PreciseTimer);
++  QElapsedTimer clock;
++  clock.start();
++  QObject::connect(timer, &QTimer::timeout, owner,
++                   [timer, clock, duration, step = std::move(step)] {
++    const qreal t = qMin(1.0, clock.elapsed() / static_cast<qreal>(duration));
++    if (t >= 1.0) {
++      timer->stop();
++      timer->deleteLater();
++    }
++    step(t);
++  });
++  timer->start(10);
++}
++
++}  // namespace
++
++std::array<SupportNumber, 3> SupportNumbers(const SupportUsage &usage) {
++  const QLocale locale(QLocale::Japanese);
++  constexpr qint64 kMan = 10000;
++  // 100 万回からは、幅に入るように「123万回」と書く。
++  const bool many = usage.conversions >= 100 * kMan;
++  const QString none = QString::fromUtf8("—");
++  // 割合は切り捨てる。切り上げると、実際より良く見える。
++  return {{
++      {QString::fromUtf8("変換"),
++       locale.toString(many ? usage.conversions / kMan : usage.conversions),
++       QString::fromUtf8(many ? "万回" : "回")},
++      {QString::fromUtf8("1 番目で確定"),
++       usage.conversions > 0
++           ? QString::number(usage.first_kept * 100 / usage.conversions)
++           : none,
++       QStringLiteral("%")},
++      {QString::fromUtf8("待ち時間"),
++       usage.wait_count > 0
++           ? QString::number(usage.wait_ms / 1000.0 / usage.wait_count, 'f', 2)
++           : none,
++       QString::fromUtf8("秒")},
++  }};
++}
++
++bool SupportActionCloses(SupportAsk ask, SupportAction action) {
++  if (action == SupportAction::kShare) return false;
++  return !(ask == SupportAsk::kMoney && action == SupportAction::kStar);
++}
++
++SupportColors SupportWindowColors(bool light) {
++  if (KotoriHighContrastActive()) {
++    // Windows の配色だけを使う(docs/adr/0028)。
++    const QPalette p = QGuiApplication::palette();
++    const QColor text = p.color(QPalette::WindowText);
++    return {.window = p.color(QPalette::Window), .edge = text, .line = text, .text = text, .faint = text,
++            .fill = p.color(QPalette::Button), .tint = p.color(QPalette::Highlight),
++            .tint_text = p.color(QPalette::ButtonText), .on_tint = p.color(QPalette::HighlightedText),
++            .outline = true};
++  }
++  if (light) {
++    return {.window = QColor(0xff, 0xff, 0xff), .edge = QColor(0, 0, 0, 26), .line = QColor(0, 0, 0, 36),
++            .text = QColor(0, 0, 0), .faint = QColor(0x6c, 0x6c, 0x70), .fill = QColor(0xf0, 0xf0, 0xf3),
++            .tint = QColor(0x58, 0x56, 0xd6), .tint_text = QColor(0x58, 0x56, 0xd6), .on_tint = Qt::white,
++            .shadow = 60};
++  }
++  return {.window = QColor(0x2a, 0x2a, 0x2c), .edge = QColor(255, 255, 255, 30), .line = QColor(255, 255, 255, 40),
++          .text = Qt::white, .faint = QColor(0xae, 0xae, 0xb2), .fill = QColor(0x3d, 0x3d, 0x40),
++          .tint = QColor(0x5e, 0x5c, 0xe6), .tint_text = QColor(0xb4, 0xb2, 0xff), .on_tint = Qt::white,
++          .shadow = 110};
++}
++
++SupportWindow::SupportWindow(SupportAsk ask, const SupportUsage &usage,
++                             const SupportColors &colors,
++                             std::function<void(SupportAction)> on_action)
++    : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint |
++                           Qt::WindowStaysOnTopHint |
++                           Qt::WindowDoesNotAcceptFocus |
++                           Qt::NoDropShadowWindowHint),
++      colors_(colors),
++      on_action_(std::move(on_action)) {
++  setAttribute(Qt::WA_ShowWithoutActivating);
++  setAttribute(Qt::WA_TranslucentBackground);
++  setWindowTitle(QString::fromUtf8("Asteria のふりかえり"));
++
++  const auto button = [&](Button::Kind kind, const char *text, SupportAction action,
++                          const QPainterPath &icon = {}) {
++    return new Button(this, kind, QString::fromUtf8(text), icon, colors_,
++                      [this, action] { on_action_(action); });
++  };
++  auto *layout = new QVBoxLayout(this);
++  layout->setContentsMargins(kShadow + kPadding, kShadow + kPadding,
++                             kShadow + kPadding, kShadow + 6);
++  layout->setSpacing(0);
++
++  auto *head = new QHBoxLayout;
++  head->setSpacing(10);
++  head->addWidget(new Mark(this));
++  auto *title = new QLabel(QStringLiteral("Asteria"), this);
++  title->setFont(Font(17, true));
++  QPalette ink = title->palette();
++  ink.setColor(QPalette::WindowText, colors_.text);
++  title->setPalette(ink);
++  head->addWidget(title, 1);
++  head->addWidget(button(Button::kClose, "あとで", SupportAction::kLater), 0,
++                  Qt::AlignTop);
++  layout->addLayout(head);
++
++  auto *numbers = new QHBoxLayout;
++  numbers->setSpacing(kGap);
++  for (const SupportNumber &number : SupportNumbers(usage)) {
++    numbers->addWidget(new Number(this, number, colors_));
++  }
++  layout->addSpacing(18);
++  layout->addLayout(numbers);
++
++  // いちばん頼みたいものだけに色を付ける。並びは、いつも同じにする。
++  const auto kind = [ask](SupportAsk wanted) {
++    return ask == wanted ? Button::kPrimary : Button::kSecondary;
++  };
++  auto *actions = new QHBoxLayout;
++  actions->setSpacing(kGap);
++  actions->addWidget(button(kind(SupportAsk::kMoney), "応援する", SupportAction::kSupport, Heart()));
++  actions->addWidget(button(kind(SupportAsk::kStar), "GitHub Star", SupportAction::kStar, Star()));
++  actions->addWidget(button(Button::kSecondary, "X で紹介", SupportAction::kShare, Bubble()));
++  layout->addSpacing(18);
++  layout->addLayout(actions);
++  layout->addSpacing(6);
++  layout->addWidget(button(Button::kPlain, "今後は表示しない", SupportAction::kStop), 0,
++                    Qt::AlignHCenter);
++  setFixedSize(kWidth + kShadow * 2, layout->minimumSize().height());
++}
++
++void SupportWindow::ShowAtCorner() {
++  const QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
++  if (screen == nullptr) screen = QGuiApplication::primaryScreen();
++  if (screen == nullptr) return show();
++  const QRect area = screen->availableGeometry();
++  const QPoint place(area.right() - width() + 1, area.bottom() - height() + 1);
++  if (!MotionAllowed()) {
++    move(place);
++    return show();
++  }
++  // 右から短く滑り込み、止まる手前でゆっくりになる。
++  setWindowOpacity(0);
++  move(place + QPoint(28, 0));
++  show();
++  Animate(this, 420, [this, place](qreal t) {
++    if (!isEnabled()) return;  // もう消えていくところ
++    move(place + QPoint(qRound(28 * (1 - QEasingCurve(QEasingCurve::OutQuint).valueForProgress(t))), 0));
++    setWindowOpacity(qMin(1.0, t * 2));
++  });
++}
++
++void SupportWindow::Dismiss() {
++  if (!isVisible() || !MotionAllowed()) {
++    hide();
++    deleteLater();
++    return;
++  }
++  setEnabled(false);  // 消えていく間は押せない
++  Animate(this, 160, [this](qreal t) {
++    setWindowOpacity(1 - t);
++    if (t < 1) return;
++    hide();
++    deleteLater();
++  });
++}
++
++void SupportWindow::paintEvent(QPaintEvent *event) {
++  QPainter painter(this);
++  painter.setRenderHint(QPainter::Antialiasing);
++  const QRectF card = QRectF(rect()).adjusted(kShadow, kShadow, -kShadow, -kShadow);
++  // 影。外へ行くほど薄い形を重ねる。
++  painter.setPen(Qt::NoPen);
++  for (int i = kShadow - 2; i > 0 && colors_.shadow > 0; --i) {
++    const qreal t = 1.0 - static_cast<qreal>(i) / kShadow;
++    painter.fillPath(SmoothRect(card.adjusted(-i, -i + 5, i, i - 1 + qMin(3, kShadow - i)), kRadius + i),
++                     QColor(0, 0, 0, qRound(colors_.shadow * t * t / 7)));
++  }
++  painter.fillPath(SmoothRect(card, kRadius), colors_.window);
++  painter.setPen(QPen(colors_.edge, 1));
++  painter.drawPath(SmoothRect(card.adjusted(0.5, 0.5, -0.5, -0.5), kRadius));
++  // 数字と数字の間の線。
++  const auto numbers = findChildren<QWidget *>(QStringLiteral("number"));
++  painter.setPen(QPen(colors_.line, 1));
++  for (int i = 1; i < numbers.size(); ++i) {
++    const qreal x = numbers[i]->x() - kGap / 2 + 0.5;
++    painter.drawLine(QPointF(x, numbers[i]->y() + 6), QPointF(x, numbers[i]->geometry().bottom() - 4));
++  }
++}
++
++}  // namespace mozc::gui
+diff --git a/src/gui/tool/kotori_support_window.h b/src/gui/tool/kotori_support_window.h
+new file mode 100644
+index 000000000..84c405575
+--- /dev/null
++++ b/src/gui/tool/kotori_support_window.h
+@@ -0,0 +1,58 @@
++// Asteria: 使った人の数字と、応援のボタンを出す、画面の右下の窓(docs/adr/0113)。
++//
++// 説明の文は置かない。上の段に数字を 3 つ、下の段にボタンを 3 つ、同じ幅で並べる。数字は枠に入れず、細い線で区切る。
++// 色は、頼みたいボタン 1 つだけに使う。打っている先からフォーカスを取らず、どれかを押すまで残る。
++#ifndef MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
++#define MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
++
++#include <QColor>
++#include <QString>
++#include <QWidget>
++#include <array>
++#include <functional>
++
++#include "gui/tool/kotori_support_reminder.h"
++
++namespace mozc::gui {
++
++struct SupportNumber {
++  QString name;
++  QString value;
++  QString unit;
++};
++// 変換した回数・1 番目の候補で確定した割合・候補が出るまでの平均の時間。
++std::array<SupportNumber, 3> SupportNumbers(const SupportUsage &usage);
++
++// 押したら窓を閉じるか。紹介と、開発の応援を頼む窓の Star では、続けてほかも押せるように残す。
++bool SupportActionCloses(SupportAsk ask, SupportAction action);
++
++// 窓の配色。
++struct SupportColors {
++  QColor window, edge, line, text, faint, fill, tint, tint_text;
++  QColor on_tint;   // tint の上の字
++  int shadow = 0;   // 影の濃さ(0〜255)
++  bool outline = false;  // ボタンにも縁を引く(ハイコントラスト)
++};
++SupportColors SupportWindowColors(bool light);
++
++class SupportWindow : public QWidget {
++ public:
++  SupportWindow(SupportAsk ask, const SupportUsage &usage,
++                const SupportColors &colors,
++                std::function<void(SupportAction)> on_action);
++  // マウスのある画面の右下に、フォーカスを取らずに出す。
++  void ShowAtCorner();
++  // 薄くしながら消し、自分を片づける。
++  void Dismiss();
++
++ protected:
++  void paintEvent(QPaintEvent *event) override;
++
++ private:
++  const SupportColors colors_;
++  std::function<void(SupportAction)> on_action_;
++};
++
++}  // namespace mozc::gui
++
++#endif  // MOZC_GUI_TOOL_KOTORI_SUPPORT_WINDOW_H_
 diff --git a/src/gui/tool/mozc_tool_libmain.cc b/src/gui/tool/mozc_tool_libmain.cc
 index 200ef7201..e10ef0823 100644
 --- a/src/gui/tool/mozc_tool_libmain.cc
