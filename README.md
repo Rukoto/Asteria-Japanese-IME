@@ -223,17 +223,17 @@ AI も辞書も PC の中にあります。変換にインターネットは使�
 
 ## 応援する
 
-Asteriaの開発には、AIであるClaudeのProプラン（月額20ドル）を利用しています。皆さまからいただいたご支援は、主にその利用料に充てさせていただきます。
+Asteria は、1 人で作っている無料の日本語入力です。**応援してもしなくても、使える機能は同じです。** 応援は、毎月 20 ドルかかる AI の利用料と、開発を続ける費用に使います。
 
-現時点では、開発者個人でMaxプランを契約できるほどの資金的な余裕はありません。
+| 応援の方法 | 金額 | 支払い方法 |
+| --- | --- | --- |
+| **[カードで応援する](https://ofuse.me/o?uid=247227)**（OFUSE） | 100 円から | クレジットカード |
+| **[PayPay で応援する](https://note.com/modern_thyme4487/n/ndcd8e5ccd574)**（note） | 300 円 | PayPay、クレジットカード、Amazon Pay |
+| **[毎月応援する](https://note.com/modern_thyme4487/membership)**（note） | 毎月 300 円から | PayPay、クレジットカード |
 
-それでも、できる限り開発を継続し、Asteriaをより良いものにしていきたいと考えています。
+上の 2 つは 1 回だけの支払いで、会員登録はいりません。毎月の応援には会員登録が必要で、いつでもやめられます。希望する方のお名前は、公式サイトの [応援のページ](https://stemstudio.dev/asteria/support?from=readme) に載せます。
 
-ご支援いただけると、開発を続ける大きな励みになります。
-
-**[Claude の利用料を支援する](https://buy.stripe.com/cNi14m7jRdq005f0781ZS08)**
-
-[不具合や誤変換の報告](https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose) も、大きな助けになります。
+お金を使わない応援も、大きな力になります。GitHub の Star を付けたり、[誤変換や不具合を知らせたり](https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose) していただけると助かります。
 
 <br>
 
