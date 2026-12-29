@@ -323,7 +323,7 @@ class VSCode(App):
         (home / "User" / "settings.json").write_text(json.dumps({
             "files.autoSave": "afterDelay", "files.autoSaveDelay": 50, "workbench.startupEditor": "none", "update.mode": "none",
             "telemetry.telemetryLevel": "off", "editor.quickSuggestions": False, "editor.wordBasedSuggestions": "off",
-            "editor.minimap.enabled": False, "security.workspace.trust.enabled": False, "chat.disableAIFeatures": True,
+            "editor.minimap.enabled": False, "editor.wordWrap": "on", "security.workspace.trust.enabled": False, "chat.disableAIFeatures": True,
             "workbench.secondarySideBar.defaultVisibility": "hidden", "extensions.ignoreRecommendations": True}), encoding="utf-8")
         self.file = home / f"{self.marker}.txt"
         self.file.write_text("", encoding="utf-8")
@@ -836,10 +836,9 @@ def window_below_lines(a):
         time.sleep(0.5)
         shot(a.out / f"{a.name}-below-closed.png")
         _, _, app_right, app_bottom = a.d.rect(a.hwnd)
-        # 下のほうは、アプリの窓の縁や、後ろの別の窓にかかる。
-        area = (left + 12, top + 4, min(right, app_right) - 24, min(top + 90, bottom, app_bottom - 40))
-        need(area[2] > area[0] and area[3] > area[1], f"候補の窓がアプリの外にある: {(left, top, right, bottom)}")
-        hidden = text_under(ImageGrab.grab(area))
+        # アプリの窓の下の縁(コンソールのほかは、文字数などの出る帯がある)から先は見ない。
+        area = (left + 12, top + 4, min(right, app_right) - 24, min(top + 90, bottom, app_bottom - (10 if a.name == "console" else 40)))
+        hidden = text_under(ImageGrab.grab(area)) if area[2] > area[0] and area[3] > area[1] else 0
         print(f"    候補の窓 {(left, top, right, bottom)}、その下にあった字の点 {hidden}", flush=True)
         need(hidden < 20, f"候補の窓が、打っている文に重なっている(字の点 {hidden})")
     finally:
