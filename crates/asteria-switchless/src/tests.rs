@@ -1,0 +1,47 @@
+use super::*;
+
+#[test]
+fn table_counts_words_and_prefixes() {
+    let words = [
+        ("go", 100),
+        ("google", 300),
+        ("good", 50),
+        ("park", 10),
+        ("go", 5),
+    ];
+    let table = EnglishTable::from_words(words.map(|(w, n)| (w.to_owned(), n)));
+    let one = EnglishTable::from_words([("x".to_owned(), 100), ("y".to_owned(), 350)]);
+    assert_eq!(table.cost("go"), one.cost("x"));
+    assert_eq!(table.cost_of_prefix("goo"), one.cost("y"));
+    assert_eq!(table.cost("goo"), None);
+    assert_eq!(table.cost_of_prefix("q"), None);
+    assert!(table.cost("google") < table.cost("park"));
+}
+
+#[test]
+fn table_reads_both_lists() {
+    let table = EnglishTable::parse(
+        "mitsume-english 1\n#words\npdf\t500\tPDF\npic.twitter.com\t9\n#en grams 1\nzzz\t5\n",
+        "# 説明\nクラブ\tClub\nピーディーエフ\tPDF\n",
+    );
+    assert!(table.cost("pdf") < table.cost("club"));
+    assert_eq!(table.cost("zzz"), None);
+}
+
+#[test]
+fn before_tells_the_language_being_written() {
+    for (left, expected) in [
+        ("", Before::Nothing),
+        ("前の行\n", Before::Nothing),
+        ("今日は", Before::Japanese),
+        ("今日は ", Before::Japanese),
+        ("Google", Before::Japanese),
+        ("I ", Before::English(1)),
+        ("I want ", Before::English(2)),
+        ("I want to go ", Before::English(3)),
+        ("明日 Google ", Before::English(1)),
+        ("12 ", Before::Nothing),
+    ] {
+        assert_eq!(Before::of(left), expected, "{left}");
+    }
+}

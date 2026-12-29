@@ -1,0 +1,501 @@
+//! 打ったキーの列を、日本語の所と英語の所に分ける。
+//!
+//! キーの列を「日本語の語」と「英単語」のつながりとみなし、辞書の出やすさ(コスト)がいちばん低いつながりを選ぶ。
+//! 日本語の語はかな漢字変換と同じ辞書、英単語は [`EnglishTable`] から引く。どちらの言葉で書いている所かは、カーソルの
+//! 前の文字から決めて、始まりのコストに入れる。
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use asteria_composer::RomajiTable;
+use asteria_dict::Dictionary;
+
+use crate::english::EnglishTable;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lang {
+    Japanese,
+    English,
+}
+
+/// 1 つの言葉で打った所。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece {
+    pub keys: Range<usize>,
+    pub lang: Lang,
+}
+
+/// 分けた結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Split {
+    pub pieces: Vec<Piece>,
+    /// 全部を日本語と読むより、どれだけ良いか(コストの差。英語の所がなければ 0)。
+    pub gain: i32,
+}
+
+impl Split {
+    fn japanese(len: usize) -> Self {
+        Self {
+            pieces: (len > 0)
+                .then_some(Piece {
+                    keys: 0..len,
+                    lang: Lang::Japanese,
+                })
+                .into_iter()
+                .collect(),
+            gain: 0,
+        }
+    }
+
+    pub fn has_english(&self) -> bool {
+        self.pieces.iter().any(|p| p.lang == Lang::English)
+    }
+
+    /// 打ったものが全部英語か。
+    pub fn all_english(&self) -> bool {
+        !self.pieces.is_empty() && self.pieces.iter().all(|p| p.lang == Lang::English)
+    }
+}
+
+/// カーソルの前の文字から見た、今書いている言葉。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Before {
+    /// 何もない(文の始まり)。
+    Nothing,
+    Japanese,
+    /// 英単語と空白。値は、空白で区切って続いている英単語の数(1〜3)。
+    English(u8),
+}
+
+impl Before {
+    pub fn of(left: &str) -> Self {
+        let line = left.rsplit(['\n', '\r']).next().unwrap_or_default();
+        let trimmed = line.trim_end_matches([' ', '\t']);
+        let Some(last) = trimmed.chars().last() else {
+            return Self::Nothing;
+        };
+        // 「Google」のすぐ後ろは、空白がないので日本語の続きとみなす(「Googleで」)。
+        if !last.is_ascii() || trimmed.len() == line.len() {
+            return Self::Japanese;
+        }
+        let words = trimmed
+            .rsplit([' ', '\t'])
+            .take_while(|w| w.is_ascii() && w.bytes().any(|b| b.is_ascii_alphabetic()))
+            .take(3)
+            .count();
+        match words {
+            0 => Self::Nothing,
+            n => Self::English(n as u8),
+        }
+    }
+}
+
+/// コスト(500 で自然対数の 1)。
+#[derive(Debug, Clone)]
+pub struct Weights {
+    /// 文の始まりで、日本語の後ろで、英単語が始まる。
+    pub english_first: i32,
+    pub english_after_japanese: i32,
+    /// 英単語の後ろに、空白なしで日本語・英単語が続く。
+    pub japanese_after_english: i32,
+    pub english_after_english: i32,
+    /// 英単語が 1〜3 つ続いて空白を打った後で、日本語が始まる。
+    pub japanese_after_words: [i32; 3],
+    /// 一覧にない英語。長いほど高い。
+    pub unlisted: i32,
+    pub unlisted_letter: i32,
+    /// 辞書にない日本語の 1 文字。
+    pub unknown_kana: i32,
+    /// かなにならない子音や、離れた小さいかなの 1 つ。
+    pub broken: i32,
+    /// Shift と一緒に打った英字を、日本語として読む。
+    pub shifted: i32,
+    /// 英文の「a」と「I」。
+    pub letter_word: i32,
+    /// 打ちかけの子音。
+    pub pending: i32,
+    /// 打ちかけの語。
+    pub unfinished: i32,
+    /// 英語の所があると決めるのに要る差。打っている途中は、1 文字ごとに見た目が変わらないように大きくする。
+    pub margin: i32,
+    pub margin_unfinished: i32,
+}
+
+impl Default for Weights {
+    fn default() -> Self {
+        Self {
+            english_first: 2500,
+            english_after_japanese: 1000,
+            japanese_after_english: 500,
+            english_after_english: 5000,
+            japanese_after_words: [5000, 9000, 11000],
+            unlisted: 7000,
+            unlisted_letter: 1300,
+            unknown_kana: 4500,
+            broken: 7000,
+            shifted: 14000,
+            letter_word: 4500,
+            pending: 800,
+            unfinished: 3000,
+            margin: 1500,
+            margin_unfinished: 3000,
+        }
+    }
+}
+
+/// Mozc の「名詞,一般」。英単語と、辞書にない語の文脈 ID。
+const NOUN: u16 = 1851;
+/// 1 つの読みで見る語の数と、1 つの位置で残す読み方の数。
+const ENTRIES: usize = 6;
+const BEAM: usize = 10;
+/// 見分ける長さ(キー)。これより長ければ、全部を日本語とみなす。
+pub const MAX_KEYS: usize = 160;
+/// 打ちかけの語を、辞書のいくつまで見るか。
+const PREDICTIONS: usize = 40;
+
+#[derive(Debug, Clone, Copy)]
+struct State {
+    cost: i32,
+    right: u16,
+    lang: Option<Lang>,
+    from: (usize, usize),
+}
+
+/// ある位置から、日本語として読んだかな。
+struct Reading {
+    kana: String,
+    /// かなの終わりごとの、キーの位置と、`kana` のバイト数。
+    ends: Vec<(usize, usize)>,
+    /// `kana` の後ろの、かなにならない所の終わり。
+    broken: Option<usize>,
+    /// かなにならない所に、Shift と一緒に打った英字がある。
+    shifted: bool,
+    /// 最後まで読めて、後ろは打ちかけの子音だけ(その始まりの位置)。
+    pending: Option<usize>,
+}
+
+pub struct Splitter<'a> {
+    pub dict: &'a Dictionary,
+    pub table: &'a Arc<RomajiTable>,
+    pub english: &'a EnglishTable,
+    pub weights: Weights,
+}
+
+impl Splitter<'_> {
+    /// `keys` を分ける。`left` はカーソルの前の文字。`finished` は、打ち終わったとみなすか(Space や Enter を押したとき)。
+    pub fn split(&self, keys: &str, left: &str, finished: bool) -> Split {
+        if keys.is_empty()
+            || keys.len() > MAX_KEYS
+            || !keys.bytes().all(|b| b.is_ascii_graphic())
+            || self.english.is_empty()
+        {
+            return Split::japanese(keys.len());
+        }
+        let before = Before::of(left);
+        let japanese = self
+            .best(keys, before, finished, false)
+            .map(|(_, cost)| cost);
+        let Some((pieces, cost)) = self.best(keys, before, finished, true) else {
+            return Split::japanese(keys.len());
+        };
+        let gain = japanese.map_or(i32::MAX, |j| j - cost);
+        let split = Split { pieces, gain };
+        let margin = if finished {
+            self.weights.margin
+        } else {
+            self.weights.margin_unfinished
+        };
+        if split.has_english() && gain >= margin {
+            split
+        } else {
+            Split::japanese(keys.len())
+        }
+    }
+
+    /// Space を、変換ではなく英単語の区切りとみなすか。日本語の続きに打った英単語は、ふつうに変換する(「昨日club」)。
+    pub fn space_ends_word(&self, keys: &str, left: &str) -> bool {
+        Before::of(left) != Before::Japanese && self.split(keys, left, true).all_english()
+    }
+
+    fn best(
+        &self,
+        keys: &str,
+        before: Before,
+        finished: bool,
+        with_english: bool,
+    ) -> Option<(Vec<Piece>, i32)> {
+        let end = keys.len();
+        let mut states: Vec<Vec<State>> = vec![Vec::new(); end + 1];
+        states[0].push(State {
+            cost: 0,
+            right: 0,
+            lang: None,
+            from: (0, 0),
+        });
+        for at in 0..end {
+            if states[at].is_empty() {
+                continue;
+            }
+            prune(&mut states[at]);
+            self.japanese(keys, at, before, finished, &mut states);
+            if with_english {
+                self.english(keys, at, before, finished, &mut states);
+            }
+        }
+        // 文の終わりへのつながりも足す。
+        let (last, cost) = states[end]
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (i, s.cost + i32::from(self.dict.connection_cost(s.right, 0))))
+            .min_by_key(|(_, cost)| *cost)?;
+        let mut pieces: Vec<Piece> = Vec::new();
+        let (mut at, mut state) = (end, states[end][last]);
+        while at > 0 {
+            let start = state.from.0;
+            let lang = state.lang.unwrap_or(Lang::Japanese);
+            match pieces.last_mut() {
+                Some(next) if next.lang == lang => next.keys.start = start,
+                _ => pieces.push(Piece {
+                    keys: start..at,
+                    lang,
+                }),
+            }
+            (at, state) = (start, states[start][state.from.1]);
+        }
+        pieces.reverse();
+        Some((pieces, cost))
+    }
+
+    /// `at` から始まる日本語の語。
+    fn japanese(
+        &self,
+        keys: &str,
+        at: usize,
+        before: Before,
+        finished: bool,
+        states: &mut [Vec<State>],
+    ) {
+        let w = &self.weights;
+        let reading = self.read(keys, at, finished);
+        let begin = |s: &State| match (s.lang, before) {
+            (None, Before::English(n)) => w.japanese_after_words[usize::from(n.clamp(1, 3)) - 1],
+            (Some(Lang::English), _) => w.japanese_after_english,
+            _ => 0,
+        };
+        let mut add = |to: usize, left: u16, right: u16, cost: i32| {
+            let best = states[at]
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let link = i32::from(self.dict.connection_cost(s.right, left));
+                    (s.cost + begin(s) + link + cost, i)
+                })
+                .min();
+            if let Some((cost, i)) = best {
+                states[to].push(State {
+                    cost,
+                    right,
+                    lang: Some(Lang::Japanese),
+                    from: (at, i),
+                });
+            }
+        };
+        let key_at = |bytes: usize| {
+            let found = reading.ends.iter().find(|(_, b)| *b == bytes);
+            found.map(|(key, _)| *key)
+        };
+        for found in self.dict.prefix_search(&reading.kana) {
+            let Some(to) = key_at(found.reading().len()) else {
+                continue;
+            };
+            let mut seen: Vec<(u16, u16)> = Vec::with_capacity(ENTRIES);
+            for entry in found.entries() {
+                if seen.contains(&(entry.lid, entry.rid)) {
+                    continue;
+                }
+                seen.push((entry.lid, entry.rid));
+                add(to, entry.lid, entry.rid, i32::from(entry.cost));
+                if seen.len() == ENTRIES {
+                    break;
+                }
+            }
+        }
+        if let Some(&(to, bytes)) = reading.ends.first() {
+            let letters = reading.kana[..bytes]
+                .chars()
+                .filter(|c| is_kana(*c))
+                .count() as i32;
+            add(to, NOUN, NOUN, (letters * w.unknown_kana).max(500));
+        } else if let Some(to) = reading.broken {
+            let cost = if reading.pending == Some(at) {
+                w.pending
+            } else if reading.shifted {
+                w.shifted
+            } else {
+                w.broken * (to - at) as i32
+            };
+            add(to, NOUN, NOUN, cost);
+        }
+        // 打ちかけの語(「ぷれぜ」)。
+        let shown = reading
+            .pending
+            .or((reading.broken.is_none()).then_some(keys.len()));
+        if let Some(to) = shown.filter(|to| !finished && *to > at) {
+            if reading.kana.chars().filter(|c| is_kana(*c)).count() >= 2 {
+                let words = self.dict.predict(&reading.kana).take(PREDICTIONS);
+                let best = words
+                    .flat_map(|m| m.entries().next())
+                    .min_by_key(|entry| entry.cost);
+                if let Some(entry) = best {
+                    let cost = i32::from(entry.cost) + w.unfinished;
+                    add(to, entry.lid, entry.rid, cost);
+                }
+            }
+        }
+    }
+
+    fn read(&self, keys: &str, at: usize, finished: bool) -> Reading {
+        let mut out = Reading {
+            kana: String::new(),
+            ends: Vec::new(),
+            broken: None,
+            shifted: false,
+            pending: None,
+        };
+        let rest = &keys[at..];
+        let mut start = at;
+        let mut previous = None;
+        for (end, kana) in self.table.units(rest) {
+            let end = at + end;
+            let typed = &keys[start..end];
+            let small = matches!(typed.as_bytes().first(), Some(b'l' | b'x'))
+                && kana.chars().all(|c| "ぁぃぅぇぉゃゅょゎゕゖ".contains(c))
+                && !previous
+                    .zip(kana.chars().next())
+                    .is_some_and(|(p, k)| self.table.joins(p, k));
+            let letters = kana.bytes().any(|b| b.is_ascii_alphabetic());
+            let shifted = typed.bytes().any(|b| b.is_ascii_uppercase());
+            if small || letters || shifted {
+                out.broken = Some(end);
+                out.shifted = shifted;
+                if !finished && letters && end == keys.len() && self.may_continue(typed) {
+                    out.pending = Some(start);
+                }
+                break;
+            }
+            previous = kana.chars().last().or(previous);
+            out.kana.push_str(&kana);
+            out.ends.push((end, out.kana.len()));
+            start = end;
+        }
+        out
+    }
+
+    /// 打ちかけの子音(「k」「sh」)か。母音を足せばかなになる。
+    fn may_continue(&self, typed: &str) -> bool {
+        typed.len() <= 3
+            && ["a", "i", "u"].iter().any(|vowel| {
+                let units = self.table.units(&format!("{typed}{vowel}"));
+                let kana = units.iter().all(|(_, k)| k.chars().all(is_kana));
+                kana && !units.is_empty()
+            })
+    }
+
+    /// `at` から始まる英単語。
+    fn english(
+        &self,
+        keys: &str,
+        at: usize,
+        before: Before,
+        finished: bool,
+        states: &mut [Vec<State>],
+    ) {
+        let w = &self.weights;
+        let bytes = keys.as_bytes();
+        let best = |states: &[Vec<State>], start: &dyn Fn(&State) -> Option<i32>| {
+            let from = states[at].iter().enumerate();
+            from.filter_map(|(i, s)| Some((s.cost + start(s)?, i)))
+                .min()
+        };
+        let push = |states: &mut [Vec<State>], to: usize, from: (i32, usize), cost: i32| {
+            states[to].push(State {
+                cost: from.0 + cost,
+                right: NOUN,
+                lang: Some(Lang::English),
+                from: (at, from.1),
+            });
+        };
+        if !bytes[at].is_ascii_alphabetic() {
+            // 英単語に続く数字や記号(「iphone15」「e-mail」「node.js」「park.」)。
+            let start = |s: &State| (s.lang == Some(Lang::English)).then_some(200);
+            if let Some(from) = best(states, &start) {
+                push(states, at + 1, from, 0);
+            }
+            return;
+        }
+        // 前の英字の途中からは始めない。記号や数字の後ろは、同じ英語の続き。
+        let joined = at > 0 && !bytes[at - 1].is_ascii_alphabetic();
+        let start = |s: &State| {
+            let link = |right: u16| i32::from(self.dict.connection_cost(right, NOUN));
+            Some(match (s.lang, before) {
+                (None, Before::Nothing) => w.english_first,
+                (None, Before::Japanese) => w.english_after_japanese,
+                (None, Before::English(_)) => 0,
+                (Some(Lang::Japanese), _) => w.english_after_japanese + link(s.right),
+                (Some(Lang::English), _) if joined => 500,
+                (Some(Lang::English), _) => w.english_after_english,
+            })
+        };
+        let Some(from) = best(states, &start) else {
+            return;
+        };
+        let run = bytes[at..]
+            .iter()
+            .position(|b| !b.is_ascii_alphabetic())
+            .map_or(keys.len(), |n| at + n);
+        let lower = keys[at..run].to_ascii_lowercase();
+        let clean = self.read(keys, at, true);
+        for to in at + 1..=run {
+            let word = &lower[..to - at];
+            let one = word.len() == 1;
+            let follows = matches!(before, Before::English(_)) && at == 0;
+            let capital = bytes[at].is_ascii_uppercase();
+            let mut cost = self.english.cost(word);
+            if one {
+                let known = matches!(word, "a" | "i") && (follows || capital);
+                cost = (known || capital).then_some(w.letter_word);
+            }
+            if to == keys.len() && !finished && (!one || capital) {
+                let going = self.english.cost_of_prefix(word).map(|c| c + w.unfinished);
+                cost = cost.into_iter().chain(going).min();
+            }
+            // 一覧にない英語は、日本語として読めない所だけ。
+            let unreadable = clean.broken.is_some_and(|broken| broken <= to);
+            if word.len() >= 3 && unreadable {
+                let unlisted = w.unlisted + w.unlisted_letter * word.len() as i32;
+                cost = Some(cost.map_or(unlisted, |c| c.min(unlisted)));
+            }
+            if let Some(cost) = cost {
+                push(states, to, from, cost);
+            }
+        }
+    }
+}
+
+fn is_kana(c: char) -> bool {
+    matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヺ' | 'ー')
+}
+
+/// 1 つの位置に残す読み方を減らす。後ろのつながりが同じものは、いちばん良い 1 つだけ。
+fn prune(states: &mut Vec<State>) {
+    states.sort_unstable_by_key(|s| s.cost);
+    let mut seen: Vec<(u16, Option<Lang>)> = Vec::with_capacity(BEAM);
+    states.retain(|s| {
+        let key = (s.right, s.lang);
+        let keep = seen.len() < BEAM && !seen.contains(&key);
+        if keep {
+            seen.push(key);
+        }
+        keep
+    });
+}
