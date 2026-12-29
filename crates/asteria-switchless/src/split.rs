@@ -112,6 +112,8 @@ pub struct Weights {
     pub shifted: i32,
     /// 英文の「a」と「I」。
     pub letter_word: i32,
+    /// 大文字 1 つ(「Xを見る」「Aさん」「Tシャツ」)。
+    pub capital_letter: i32,
     /// 英単語と空白に続く、英文でよく使う語。
     pub common_word: i32,
     /// 打ちかけの子音。
@@ -137,6 +139,7 @@ impl Default for Weights {
             broken: 7000,
             shifted: 14000,
             letter_word: 4500,
+            capital_letter: 3000,
             common_word: 3500,
             pending: 800,
             unfinished: 3000,
@@ -473,8 +476,11 @@ impl Splitter<'_> {
             let capital = bytes[at].is_ascii_uppercase();
             let mut cost = self.english.cost(word);
             if one {
-                let known = matches!(word, "a" | "i") && (follows || capital);
-                cost = (known || capital).then_some(w.letter_word);
+                let known = matches!(word, "a" | "i") && follows;
+                cost = match capital {
+                    true => Some(w.capital_letter),
+                    false => known.then_some(w.letter_word),
+                };
             }
             // 文の始まりの「the」「we」「she」。かなでは「てぇ」「うぇ」「しぇ」で、日本語の文の始まりには少ない。
             let opens = at == 0 && before == Before::Nothing && clean.has_small_vowel(to);
