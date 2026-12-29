@@ -33,7 +33,7 @@
   <a href="https://github.com/aruiki/Asteria-Japanese-IME/releases/latest/download/Asteria-Setup.exe">↓ 無料でダウンロード（Windows 10 / 11）</a>
 </h3>
 
-<p align="center"><sub>インストーラー約1.5 MB（本体の約1.6 GBはインストール中に受け取ります） · アカウント登録なし</sub></p>
+<p align="center"><sub>インストーラー約1.1 MB（本体の約1.6 GBはインストール中に受け取ります） · アカウント登録なし</sub></p>
 
 ---
 
@@ -168,7 +168,7 @@ LLM は PC の GPU で動きます。NVIDIA の GPU なら、インストーラ�
 
 ## インストール
 
-1. **[Asteria-Setup.exe をダウンロード](https://github.com/aruiki/Asteria-Japanese-IME/releases/latest/download/Asteria-Setup.exe)** して開きます（約 1.5 MB）。
+1. **[Asteria-Setup.exe をダウンロード](https://github.com/aruiki/Asteria-Japanese-IME/releases/latest/download/Asteria-Setup.exe)** して開きます（約 1.1 MB）。
 2. 「インストール」を押し、Windows の確認を許可します。本体（約 1.6 GB）と、NVIDIA の GPU があれば高速化の部品（約 0.5 GB）をダウンロードして入れます。完了の画面が出たら終わりです。
 3. **Windows + Space** で「Asteria日本語入力」を選びます。
 
@@ -197,9 +197,9 @@ LLM は PC の GPU で動きます。NVIDIA の GPU なら、インストーラ�
 <p align="center"><sub>
   <a href="docs/USER_GUIDE.md">使い方と困ったとき</a>　|　
   <a href="https://buy.stripe.com/cNi14m7jRdq005f0781ZS08">Claude の利用料を支援</a>　|　
-  <a href="https://aruiki.github.io/kanai/">公式サイト</a>　|　
+  <a href="https://stemstudio.dev/asteria">公式サイト</a>　|　
   <a href="https://github.com/aruiki/Asteria-Japanese-IME/issues/new/choose">不具合・誤変換の報告</a>　|　
   <a href="docs/licenses.md">ライセンス</a>
 </sub></p>
 
-<p align="center"><sub>紹介動画の効果音: Freesound（CC0）。実際の画面の録画の音楽: 「流るる時」（YouTube オーディオライブラリ）、打鍵音: NCPRIME（Pixabay）。</sub></p>
+<p align="center"><sub>紹介動画の音楽: House Vibez（Lily J、Mixkit）、効果音: Freesound（CC0）。実際の画面の録画の音楽: 「流るる時」（YouTube オーディオライブラリ）、打鍵音: NCPRIME（Pixabay）。</sub></p>
