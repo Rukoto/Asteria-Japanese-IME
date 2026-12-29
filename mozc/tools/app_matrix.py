@@ -1373,8 +1373,12 @@ def support_window(desk, out):
         profile = tempfile.mkdtemp()
         full = subprocess.Popen([edge, f"--user-data-dir={profile}", "--no-first-run", "--kiosk", "about:blank", "--edge-kiosk-type=fullscreen"])
         try:
-            need(wait(lambda: not window(), 30, 0.5), "全画面のアプリの上に残っている")
+            hidden = wait(lambda: not window(), 30, 0.5)
             shot(out / "support-fullscreen.png")
+            state, front = ctypes.c_int(), desk.u.GetForegroundWindow()
+            ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+            print(f"    前面 {desk.text(front)!r} {desk.rect(front)}、Windows の答え {state.value}", flush=True)
+            need(hidden, f"全画面のアプリの上に残っている(Windows の答え {state.value})")
         finally:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(full.pid)], capture_output=True)
             subprocess.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
