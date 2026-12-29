@@ -60,7 +60,7 @@ Asteria（アステリア）は、その快適さを **Windows のすべての�
 
 Asteria は、LLM が前の文まで読んでから最初の候補を決めます。Space を何度も押したり、候補の一覧を眺めたりする時間が減ります。
 
-## 11 の IME と比べた精度
+## 11 の IME で比べた精度
 
 <p align="center">
   <img src="docs/images/ime-accuracy-scatter.png" alt="11 の IME の正解率の散布図。横はふつうの文、縦は名前・専門用語・数字の多い文。Asteria（GPU）は 98.8% と 98.0% で右上、Meltype・TEKITO・shunti IME がその近く、Microsoft IME・Copilot Keyboard・Beki IME が中ほど、Google 日本語入力・Sweet IME がその下、Mozkey と Mozc が左下にある" width="100%">
