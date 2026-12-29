@@ -24658,7 +24658,7 @@ index 70719c951..984125680 100644
      converter_->rewriter().Clear();
    }
 diff --git a/src/engine/engine_converter.cc b/src/engine/engine_converter.cc
-index fd03a6c0c..d6fc01c9b 100644
+index fd03a6c0c..c5e971860 100644
 --- a/src/engine/engine_converter.cc
 +++ b/src/engine/engine_converter.cc
 @@ -42,10 +42,15 @@
@@ -24964,10 +24964,10 @@ index fd03a6c0c..d6fc01c9b 100644
      reading->append(segment.candidate(0).value);
 +    asteria_source_pieces_.emplace_back(segment.key(),
 +                                        segment.candidate(0).value);
-   }
-   return true;
- }
- 
++  }
++  return true;
++}
++
 +namespace {
 +// 選び直しで、変換の答えを先に出すか。ひらがなだけの文字は漢字にしたくて、計算式(「1+2=」)は答えが欲しくて押す。
 +// ほかの字は、書いてあるとおりで正しいことが多いので、押しただけでは変えない。
@@ -25002,14 +25002,14 @@ index fd03a6c0c..d6fc01c9b 100644
 +      AsteriaOfferCorrections();
 +      segment_index_ = asteria_notice_.corrections().front().segment;
 +    }
-+  }
+   }
 +  UpdateCandidateList();
 +  InitializeSelectedCandidateIndices();
 +  // 変換の答えと違う言葉から始める。もう一度押せば、そこが変わる。
 +  AsteriaStartFromDoubtful();
-+  return true;
-+}
-+
+   return true;
+ }
+ 
 +void EngineConverter::AsteriaPutSourceTextFirst(absl::string_view source) {
 +  // 読みの何文字目が、書いてある字の何バイト目か。読みは語ごとにしか分からない。
 +  absl::btree_map<size_t, size_t> bytes_at = {{0, 0}};
@@ -25090,7 +25090,7 @@ index fd03a6c0c..d6fc01c9b 100644
      const Attributes current_attributes =
          candidate_list_.GetDeepestFocusedCandidate().attributes();
      // "漢字" -> "かんじ" -> "カンジ" -> "ｶﾝｼﾞ" -> "かんじ" -> ...
-@@ -490,6 +811,7 @@ bool EngineConverter::SwitchKanaType(const composer::Composer& composer) {
+@@ -490,11 +811,13 @@ bool EngineConverter::SwitchKanaType(const composer::Composer& composer) {
  bool EngineConverter::Suggest(const composer::Composer& composer,
                                const commands::Context& context,
                                const ConversionPreferences& preferences) {
@@ -25098,7 +25098,13 @@ index fd03a6c0c..d6fc01c9b 100644
    DCHECK(CheckState(COMPOSITION | SUGGESTION));
    candidate_list_visible_ = false;
  
-@@ -502,6 +824,20 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
+   // Normalize the current state by resetting the previous state.
+   ResetState();
++  AsteriaRememberEnglish(composer);
+ 
+   // If we are on a password field, suppress suggestion.
+   if (!preferences.request_suggestion ||
+@@ -502,6 +825,20 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
      return false;
    }
  
@@ -25119,7 +25125,7 @@ index fd03a6c0c..d6fc01c9b 100644
    // Initialize the conversion request and segments for suggestion.
    ConversionRequest::Options options;
    options.enable_user_history_for_conversion = preferences.use_history;
-@@ -541,10 +877,11 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
+@@ -541,10 +878,11 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
    DCHECK(config_);
    const ConversionRequest conversion_request =
        ConversionRequestBuilder()
@@ -25132,7 +25138,7 @@ index fd03a6c0c..d6fc01c9b 100644
            .SetOptions(std::move(options))
            .Build();
  
-@@ -599,11 +936,164 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
+@@ -599,11 +937,164 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
    segment_index_ = 0;
    state_ = SUGGESTION;
    UpdateCandidateList();
@@ -25149,10 +25155,10 @@ index fd03a6c0c..d6fc01c9b 100644
 +  KotoriUpdateSuggestionVisibility();
 +  AsteriaRememberPrecedingText(context);
 +  AsteriaOfferRightFormInRows(composer);
-+  InitializeSelectedCandidateIndices();
-+  return true;
-+}
-+
+   InitializeSelectedCandidateIndices();
+   return true;
+ }
+ 
 +// Kotori: 入力中の候補の先頭に、Space と同じ変換の結果を置く(docs/adr/0039)。
 +// 変換は別の Segments で行い、今の状態(入力中の候補)は変えない。AI は覚えておいた結果を
 +// 使うので、続けて Space を押したときも同じ文が出る。
@@ -25250,10 +25256,10 @@ index fd03a6c0c..d6fc01c9b 100644
 +  UpdateCandidateList();
 +  KotoriUpdateSuggestionVisibility();
 +  AsteriaOfferRightFormInRows(composer);
-   InitializeSelectedCandidateIndices();
-   return true;
- }
- 
++  InitializeSelectedCandidateIndices();
++  return true;
++}
++
 +EngineConverterInterface::KotoriAiStatus EngineConverter::KotoriPrepareConversion(
 +    const composer::Composer& composer, const commands::Context& context,
 +    const ConversionPreferences& preferences) {
@@ -25298,7 +25304,7 @@ index fd03a6c0c..d6fc01c9b 100644
  bool EngineConverter::IsEmptySegment(const Segment& segment) const {
    return ((segment.candidates_size() == 0) &&
            (segment.meta_candidates_size() == 0));
-@@ -612,10 +1102,79 @@ bool EngineConverter::IsEmptySegment(const Segment& segment) const {
+@@ -612,10 +1103,79 @@ bool EngineConverter::IsEmptySegment(const Segment& segment) const {
  bool EngineConverter::Predict(const composer::Composer& composer,
                                const commands::Context& context,
                                const ConversionPreferences& preferences) {
@@ -25378,7 +25384,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    // Initialize the segments and conversion_request for prediction
    ConversionRequest::Options options;
-@@ -624,8 +1183,11 @@ bool EngineConverter::Predict(const composer::Composer& composer,
+@@ -624,8 +1184,11 @@ bool EngineConverter::Predict(const composer::Composer& composer,
    DCHECK(config_);
    SetRequestType(ConversionRequest::PREDICTION, options);
    options.use_actual_converter_for_realtime_conversion = true;
@@ -25390,7 +25396,7 @@ index fd03a6c0c..d6fc01c9b 100644
            .SetComposer(composer)
            .SetRequestView(*request_)
            .SetContextView(context)
-@@ -641,11 +1203,12 @@ bool EngineConverter::Predict(const composer::Composer& composer,
+@@ -641,11 +1204,12 @@ bool EngineConverter::Predict(const composer::Composer& composer,
         candidate_list_.size() > 0 && candidate_list_.focused() &&
         candidate_list_.focused_index() == candidate_list_.last_index());
  
@@ -25405,7 +25411,7 @@ index fd03a6c0c..d6fc01c9b 100644
      if (!result && predict_first) {
        // Returns false if we failed at the first prediction.
        // If predict_expand is true, it means we have prevous_suggestions_.
-@@ -655,24 +1218,76 @@ bool EngineConverter::Predict(const composer::Composer& composer,
+@@ -655,24 +1219,76 @@ bool EngineConverter::Predict(const composer::Composer& composer,
      }
    } else {
      converter_->PrependCandidates(conversion_request, previous_suggestions_,
@@ -25485,7 +25491,7 @@ index fd03a6c0c..d6fc01c9b 100644
        candidate_list_.focused_index() != candidate_list_.last_index()) {
      return;
    }
-@@ -690,21 +1305,51 @@ void EngineConverter::MaybeExpandPrediction(
+@@ -690,21 +1306,51 @@ void EngineConverter::MaybeExpandPrediction(
    UpdateSelectedCandidateIndex();
  }
  
@@ -25537,7 +25543,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    if (CheckState(COMPOSITION)) {
      return;
-@@ -717,6 +1362,7 @@ void EngineConverter::Reset() {
+@@ -717,6 +1363,7 @@ void EngineConverter::Reset() {
  
  void EngineConverter::Commit(const composer::Composer& composer,
                               const commands::Context& context) {
@@ -25545,7 +25551,7 @@ index fd03a6c0c..d6fc01c9b 100644
    DCHECK(CheckState(PREDICTION | CONVERSION));
    ResetResult();
  
-@@ -725,6 +1371,7 @@ void EngineConverter::Commit(const composer::Composer& composer,
+@@ -725,6 +1372,7 @@ void EngineConverter::Commit(const composer::Composer& composer,
      ResetState();
      return;
    }
@@ -25553,7 +25559,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    for (size_t i = 0; i < segments_.conversion_segments_size();
         i += GetSegmentSpan(i)) {
-@@ -748,6 +1395,7 @@ void EngineConverter::Commit(const composer::Composer& composer,
+@@ -748,6 +1396,7 @@ void EngineConverter::Commit(const composer::Composer& composer,
  
  void EngineConverter::CommitContext(const composer::Composer& composer,
                                      const commands::Context& context) {
@@ -25561,7 +25567,7 @@ index fd03a6c0c..d6fc01c9b 100644
    const ConversionRequest conversion_request = ConversionRequestBuilder()
                                                     .SetComposer(composer)
                                                     .SetRequestView(*request_)
-@@ -760,6 +1408,7 @@ void EngineConverter::CommitContext(const composer::Composer& composer,
+@@ -760,6 +1409,7 @@ void EngineConverter::CommitContext(const composer::Composer& composer,
  bool EngineConverter::CommitSuggestionInternal(
      const composer::Composer& composer, const commands::Context& context,
      size_t* consumed_key_size) {
@@ -25569,7 +25575,7 @@ index fd03a6c0c..d6fc01c9b 100644
    DCHECK(consumed_key_size);
    DCHECK(CheckState(SUGGESTION));
    ResetResult();
-@@ -860,6 +1509,7 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
+@@ -860,6 +1510,7 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
                                               const commands::Context& context,
                                               size_t segments_to_commit,
                                               size_t* consumed_key_size) {
@@ -25577,7 +25583,7 @@ index fd03a6c0c..d6fc01c9b 100644
    DCHECK(CheckState(PREDICTION | CONVERSION));
    DCHECK(segments_.conversion_segments_size() >= segments_to_commit);
    ResetResult();
-@@ -880,6 +1530,10 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
+@@ -880,6 +1531,10 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
      return;
    }
  
@@ -25588,7 +25594,7 @@ index fd03a6c0c..d6fc01c9b 100644
    // Store the first conversion segment to the result.
    if (!UpdateResult(0, segments_to_commit, nullptr)) {
      // If the selected candidate of the first segment has the command
-@@ -888,6 +1542,8 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
+@@ -888,6 +1543,8 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
      ResetState();
      return;
    }
@@ -25597,7 +25603,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    std::vector<size_t> candidate_ids;
    for (size_t i = 0; i < segments_to_commit; ++i) {
-@@ -915,18 +1571,34 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
+@@ -915,18 +1572,34 @@ void EngineConverter::CommitSegmentsInternal(const composer::Composer& composer,
                         ? segment_index_ - segments_to_commit
                         : 0;
    UpdateCandidateList();
@@ -25634,7 +25640,7 @@ index fd03a6c0c..d6fc01c9b 100644
    token->set_value(preedit);
  
    // Cursor offset needs to be calculated based on normalized text.
-@@ -956,6 +1628,7 @@ void EngineConverter::CommitPreedit(const composer::Composer& composer,
+@@ -956,6 +1629,7 @@ void EngineConverter::CommitPreedit(const composer::Composer& composer,
  void EngineConverter::CommitHead(size_t count,
                                   const composer::Composer& composer,
                                   size_t* consumed_key_size) {
@@ -25642,7 +25648,7 @@ index fd03a6c0c..d6fc01c9b 100644
    std::string preedit = composer.GetStringForSubmission();
    if (count > preedit.length()) {
      *consumed_key_size = preedit.length();
-@@ -971,6 +1644,12 @@ void EngineConverter::CommitHead(size_t count,
+@@ -971,6 +1645,12 @@ void EngineConverter::CommitHead(size_t count,
  void EngineConverter::Revert() { converter_->RevertConversion(&segments_); }
  
  bool EngineConverter::DeleteCandidateFromHistory(std::optional<int> id) {
@@ -25655,7 +25661,7 @@ index fd03a6c0c..d6fc01c9b 100644
    if (id == std::nullopt) {
      if (!candidate_list_.focused()) {
        return false;
-@@ -998,6 +1677,7 @@ void EngineConverter::SegmentFocusInternal(size_t index) {
+@@ -998,6 +1678,7 @@ void EngineConverter::SegmentFocusInternal(size_t index) {
      return;  // Do nothing.
    }
    ResetResult();
@@ -25663,7 +25669,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    if (segment_index_ == index) {
      return;
-@@ -1054,6 +1734,7 @@ void EngineConverter::ResizeSegmentWidth(const composer::Composer& composer,
+@@ -1054,6 +1735,7 @@ void EngineConverter::ResizeSegmentWidth(const composer::Composer& composer,
      return;  // Do nothing.
    }
    ResetResult();
@@ -25671,7 +25677,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    DCHECK(request_);
    DCHECK(config_);
-@@ -1095,6 +1776,8 @@ void EngineConverter::ResizeSegmentWidth(const composer::Composer& composer,
+@@ -1095,6 +1777,8 @@ void EngineConverter::ResizeSegmentWidth(const composer::Composer& composer,
      return;
    }
  
@@ -25680,7 +25686,7 @@ index fd03a6c0c..d6fc01c9b 100644
    UpdateCandidateList();
    // Clears selected index of a focused segment and trailing segments.
    // TODO(hsumita): Keep the indices if the segment type is FIXED_VALUE.
-@@ -1112,14 +1795,129 @@ void EngineConverter::SegmentWidthShrink(const composer::Composer& composer) {
+@@ -1112,14 +1796,129 @@ void EngineConverter::SegmentWidthShrink(const composer::Composer& composer) {
    ResizeSegmentWidth(composer, -1);
  }
  
@@ -25810,7 +25816,7 @@ index fd03a6c0c..d6fc01c9b 100644
    SegmentFocus();
  }
  
-@@ -1127,7 +1925,19 @@ void EngineConverter::CandidateNextPage() {
+@@ -1127,7 +1926,19 @@ void EngineConverter::CandidateNextPage() {
    DCHECK(CheckState(PREDICTION | CONVERSION));
    ResetResult();
  
@@ -25830,7 +25836,7 @@ index fd03a6c0c..d6fc01c9b 100644
    candidate_list_visible_ = true;
    UpdateSelectedCandidateIndex();
    SegmentFocus();
-@@ -1137,7 +1947,19 @@ void EngineConverter::CandidatePrev() {
+@@ -1137,7 +1948,19 @@ void EngineConverter::CandidatePrev() {
    DCHECK(CheckState(PREDICTION | CONVERSION));
    ResetResult();
  
@@ -25850,7 +25856,7 @@ index fd03a6c0c..d6fc01c9b 100644
    candidate_list_visible_ = true;
    UpdateSelectedCandidateIndex();
    SegmentFocus();
-@@ -1147,7 +1969,19 @@ void EngineConverter::CandidatePrevPage() {
+@@ -1147,7 +1970,19 @@ void EngineConverter::CandidatePrevPage() {
    DCHECK(CheckState(PREDICTION | CONVERSION));
    ResetResult();
  
@@ -25870,7 +25876,7 @@ index fd03a6c0c..d6fc01c9b 100644
    candidate_list_visible_ = true;
    UpdateSelectedCandidateIndex();
    SegmentFocus();
-@@ -1167,6 +2001,13 @@ void EngineConverter::CandidateMoveToId(const int id,
+@@ -1167,6 +2002,13 @@ void EngineConverter::CandidateMoveToId(const int id,
    }
    DCHECK(CheckState(PREDICTION | CONVERSION));
  
@@ -25884,7 +25890,7 @@ index fd03a6c0c..d6fc01c9b 100644
    candidate_list_.MoveToId(id);
    candidate_list_visible_ = false;
    UpdateSelectedCandidateIndex();
-@@ -1177,6 +2018,12 @@ void EngineConverter::CandidateMoveToPageIndex(const size_t index) {
+@@ -1177,6 +2019,12 @@ void EngineConverter::CandidateMoveToPageIndex(const size_t index) {
    DCHECK(CheckState(PREDICTION | CONVERSION));
    ResetResult();
  
@@ -25897,7 +25903,7 @@ index fd03a6c0c..d6fc01c9b 100644
    candidate_list_.MoveToPageIndex(index);
    candidate_list_visible_ = false;
    UpdateSelectedCandidateIndex();
-@@ -1206,6 +2053,13 @@ bool EngineConverter::CandidateMoveToShortcut(const char shortcut) {
+@@ -1206,6 +2054,13 @@ bool EngineConverter::CandidateMoveToShortcut(const char shortcut) {
      return false;
    }
  
@@ -25911,7 +25917,7 @@ index fd03a6c0c..d6fc01c9b 100644
    if (!candidate_list_.MoveToPageIndex(index)) {
      MOZC_VLOG(1) << "shortcut is out of the range.";
      return false;
-@@ -1218,10 +2072,12 @@ bool EngineConverter::CandidateMoveToShortcut(const char shortcut) {
+@@ -1218,10 +2073,12 @@ bool EngineConverter::CandidateMoveToShortcut(const char shortcut) {
  
  void EngineConverter::SetCandidateListVisible(bool visible) {
    candidate_list_visible_ = visible;
@@ -25924,7 +25930,7 @@ index fd03a6c0c..d6fc01c9b 100644
    FillOutput(composer, output);
    updated_command_ = converter::Candidate::DEFAULT_COMMAND;
    ResetResult();
-@@ -1258,7 +2114,170 @@ void MaybeFillConfig(converter::Candidate::Command command,
+@@ -1258,7 +2115,198 @@ void MaybeFillConfig(converter::Candidate::Command command,
  
  void EngineConverter::FillPreedit(const composer::Composer& composer,
                                    commands::Preedit* preedit) const {
@@ -25974,6 +25980,34 @@ index fd03a6c0c..d6fc01c9b 100644
 +  kana.SetInputMode(transliteration::HIRAGANA);
 +  for (const char c : keys) kana.InsertCharacter(std::string(1, c));
 +  return kana.GetStringForPreedit();
++}
++
++void EngineConverter::AsteriaRememberEnglish(const composer::Composer& composer) {
++  asteria_english_.clear();
++  asteria_english_keys_ = AsteriaSwitchlessKeys(composer);
++  const AsteriaSwitchless* switchless = AsteriaSwitchless::Get();
++  if (asteria_english_keys_.empty() || switchless == nullptr) return;
++  size_t begin = 0;
++  for (const AsteriaSwitchless::Piece& piece :
++       switchless->Split(asteria_english_keys_, asteria_text_before_)) {
++    if (piece.english) {
++      asteria_english_.push_back(
++          absl::AsciiStrToLower(asteria_english_keys_.substr(begin, piece.end - begin)));
++    }
++    begin = piece.end;
++  }
++}
++
++bool EngineConverter::AsteriaHasTypedEnglish(absl::string_view value) const {
++  if (asteria_english_.empty()) return true;
++  const std::string lower = absl::AsciiStrToLower(value);
++  size_t at = 0;
++  for (const std::string& word : asteria_english_) {
++    at = lower.find(word, at);
++    if (at == std::string::npos) return false;
++    at += word.size();
++  }
++  return value != asteria_english_keys_;  // 打ったとおりの英語は、未確定の文字にもう出ている。
 +}
 +
 +std::string EngineConverter::AsteriaMixedText(const composer::Composer& composer) const {
@@ -26096,7 +26130,7 @@ index fd03a6c0c..d6fc01c9b 100644
  }
  
  void EngineConverter::FillOutput(const composer::Composer& composer,
-@@ -1272,7 +2291,7 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
+@@ -1272,7 +2320,7 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
    }
    if (CheckState(COMPOSITION)) {
      if (!composer.Empty()) {
@@ -26105,7 +26139,7 @@ index fd03a6c0c..d6fc01c9b 100644
      }
    }
  
-@@ -1287,18 +2306,31 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
+@@ -1287,18 +2335,31 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
      // When the suggestion comes from zero query suggestion, the
      // composer is empty.  In that case, preedit is not rendered.
      if (!composer.Empty()) {
@@ -26139,7 +26173,7 @@ index fd03a6c0c..d6fc01c9b 100644
    // All candidate words
    if (CheckState(SUGGESTION | PREDICTION | CONVERSION)) {
      FillAllCandidateWords(output->mutable_all_candidate_words());
-@@ -1315,10 +2347,69 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
+@@ -1315,10 +2376,69 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
    }
  }
  
@@ -26209,7 +26243,7 @@ index fd03a6c0c..d6fc01c9b 100644
  
    if (engine_converter->CheckState(SUGGESTION | PREDICTION | CONVERSION)) {
      // UpdateCandidateList() is not simple setter and it uses some members.
-@@ -1333,9 +2424,24 @@ EngineConverter* EngineConverter::Clone() const {
+@@ -1333,9 +2453,24 @@ EngineConverter* EngineConverter::Clone() const {
  void EngineConverter::ResetResult() { result_.Clear(); }
  
  void EngineConverter::ResetState() {
@@ -26234,7 +26268,7 @@ index fd03a6c0c..d6fc01c9b 100644
    candidate_list_visible_ = false;
    candidate_list_.Clear();
    selected_candidate_indices_.clear();
-@@ -1542,6 +2648,18 @@ int GetT13nId(const transliteration::TransliterationType type) {
+@@ -1542,6 +2677,18 @@ int GetT13nId(const transliteration::TransliterationType type) {
  }
  }  // namespace
  
@@ -26253,7 +26287,7 @@ index fd03a6c0c..d6fc01c9b 100644
  void EngineConverter::AppendCandidateList() {
    DCHECK(CheckState(SUGGESTION | PREDICTION | CONVERSION));
  
-@@ -1562,15 +2680,54 @@ void EngineConverter::AppendCandidateList() {
+@@ -1562,15 +2709,56 @@ void EngineConverter::AppendCandidateList() {
      return c.value;
    };
  
@@ -26267,7 +26301,8 @@ index fd03a6c0c..d6fc01c9b 100644
 +    // 候補の一覧は番号の順にしか足せないので、変換結果を入力中の候補の先頭へ移す。
 +    Segment& mutable_segment = *segments_.mutable_conversion_segment(segment_index_);
 +    for (size_t i = 0; i < mutable_segment.candidates_size(); ++i) {
-+      if (!KotoriIsConversionSuggestion(mutable_segment.candidate(i), mutable_segment.key())) {
++      if (!KotoriIsConversionSuggestion(mutable_segment.candidate(i), mutable_segment.key()) ||
++          !AsteriaHasTypedEnglish(mutable_segment.candidate(i).value)) {
 +        continue;
 +      }
 +      if (i > 0) {
@@ -26284,6 +26319,7 @@ index fd03a6c0c..d6fc01c9b 100644
         i < segment.candidates_size(); ++i) {
      const converter::Candidate& c = segment.candidate(i);
 +    if (completions_only) {
++      if (!AsteriaHasTypedEnglish(c.value)) continue;
 +      // 間違いを直した形(AsteriaOfferRightFormInRows)は、出している行の隣にあるので、いつも出す。
 +      if (i == conversion_id || c.asteria_right_form) {
 +        candidate_list_.AddCandidate(i, get_candidate_dedup_key(c));
@@ -26310,7 +26346,7 @@ index fd03a6c0c..d6fc01c9b 100644
        candidate_list_visible_ = true;
      }
    }
-@@ -1621,6 +2778,15 @@ void EngineConverter::AppendCandidateList() {
+@@ -1621,6 +2809,15 @@ void EngineConverter::AppendCandidateList() {
  void EngineConverter::UpdateCandidateList() {
    DCHECK(CheckState(SUGGESTION | PREDICTION | CONVERSION));
    candidate_list_.Clear();
@@ -26326,7 +26362,7 @@ index fd03a6c0c..d6fc01c9b 100644
    AppendCandidateList();
  }
  
-@@ -1630,6 +2796,16 @@ int EngineConverter::GetCandidateIndexForConverter(
+@@ -1630,6 +2827,16 @@ int EngineConverter::GetCandidateIndexForConverter(
    // If segment_index does not point to the focused segment, the value
    // should be always zero.
    if (segment_index != segment_index_) {
@@ -26343,7 +26379,7 @@ index fd03a6c0c..d6fc01c9b 100644
      return 0;
    }
    return candidate_list_.focused_id();
-@@ -1675,8 +2851,14 @@ bool EngineConverter::IsFullSentenceCandidateSelected() const {
+@@ -1675,8 +2882,14 @@ bool EngineConverter::IsFullSentenceCandidateSelected() const {
  
  void EngineConverter::FillConversion(commands::Preedit* preedit) const {
    DCHECK(CheckState(PREDICTION | CONVERSION));
@@ -26359,7 +26395,7 @@ index fd03a6c0c..d6fc01c9b 100644
  }
  
  void EngineConverter::FillResult(commands::Result* result) const {
-@@ -1708,10 +2890,51 @@ void EngineConverter::FillCandidateWindow(
+@@ -1708,10 +2921,51 @@ void EngineConverter::FillCandidateWindow(
      return;
    }
  
@@ -26414,7 +26450,7 @@ index fd03a6c0c..d6fc01c9b 100644
    // Shortcut keys
    if (CheckState(PREDICTION | CONVERSION)) {
      output::FillShortcuts(GetCandidateShortcuts(selection_shortcut_),
-@@ -1800,6 +3023,16 @@ void EngineConverter::FillAllCandidateWords(
+@@ -1800,6 +3054,16 @@ void EngineConverter::FillAllCandidateWords(
                   << ", segments_size: " << segments_.conversion_segments_size();
      return;
    }
@@ -26431,7 +26467,7 @@ index fd03a6c0c..d6fc01c9b 100644
    const Segment& segment = segments_.conversion_segment(segment_index_);
    output::FillAllCandidateWords(segment, candidate_list_, category, candidates);
  }
-@@ -1820,15 +3053,525 @@ void EngineConverter::FillIncognitoCandidateWords(
+@@ -1820,15 +3084,525 @@ void EngineConverter::FillIncognitoCandidateWords(
    }
  }
  
@@ -26957,7 +26993,7 @@ index fd03a6c0c..d6fc01c9b 100644
    config_ = std::move(config);
    updated_command_ = converter::Candidate::DEFAULT_COMMAND;
    selection_shortcut_ = config_->selection_shortcut();
-@@ -1836,6 +3579,7 @@ void EngineConverter::SetConfig(std::shared_ptr<const config::Config> config) {
+@@ -1836,6 +3610,7 @@ void EngineConverter::SetConfig(std::shared_ptr<const config::Config> config) {
  }
  
  void EngineConverter::OnStartComposition(const commands::Context& context) {
@@ -26966,7 +27002,7 @@ index fd03a6c0c..d6fc01c9b 100644
    if (context.has_revision()) {
      revision_changed = (context.revision() != client_revision_);
 diff --git a/src/engine/engine_converter.h b/src/engine/engine_converter.h
-index 6d061cfca..f63c69892 100644
+index 6d061cfca..ac04f81a8 100644
 --- a/src/engine/engine_converter.h
 +++ b/src/engine/engine_converter.h
 @@ -32,18 +32,22 @@
@@ -27037,7 +27073,7 @@ index 6d061cfca..f63c69892 100644
  
    // Clears conversion segments and the context.
    void Reset() override;
-@@ -239,6 +267,21 @@ class EngineConverter : public EngineConverterInterface {
+@@ -239,6 +267,25 @@ class EngineConverter : public EngineConverterInterface {
                     commands::Preedit* preedit) const override;
  
    // Fills protocol buffers
@@ -27047,6 +27083,10 @@ index 6d061cfca..f63c69892 100644
 +  std::string AsteriaSwitchlessKeys(const composer::Composer& composer) const;
 +  // 英語の所を打った英字のまま、日本語の所をかなにした文。英語の所がなければ空。
 +  std::string AsteriaMixedText(const composer::Composer& composer) const;
++  // 切り替えなし入力で英語とみなした所を、覚える。
++  void AsteriaRememberEnglish(const composer::Composer& composer);
++  // 入力中の窓に出してよい候補か。英語とみなした所をかなで読んだ候補(「think」に「ティン」)は出さない。
++  bool AsteriaHasTypedEnglish(absl::string_view value) const;
 +  // 未確定の文字を、下線の付いた 1 つの text で出す。
 +  void AsteriaFillText(const composer::Composer& composer, const std::string& text,
 +                       commands::Preedit* preedit) const;
@@ -27059,7 +27099,7 @@ index 6d061cfca..f63c69892 100644
    void FillOutput(const composer::Composer& composer,
                    commands::Output* output) const override;
  
-@@ -251,6 +294,20 @@ class EngineConverter : public EngineConverterInterface {
+@@ -251,6 +298,20 @@ class EngineConverter : public EngineConverterInterface {
    // Set setting by the context.
    void OnStartComposition(const commands::Context& context) override;
  
@@ -27080,7 +27120,7 @@ index 6d061cfca..f63c69892 100644
    // Copies EngineConverter
    EngineConverter* Clone() const override;
  
-@@ -274,6 +331,25 @@ class EngineConverter : public EngineConverterInterface {
+@@ -274,6 +335,25 @@ class EngineConverter : public EngineConverterInterface {
  
    friend class EngineConverterTest;
  
@@ -27106,7 +27146,7 @@ index 6d061cfca..f63c69892 100644
    // Resets the result value stored at the previous command.
    void ResetResult();
  
-@@ -344,6 +420,8 @@ class EngineConverter : public EngineConverterInterface {
+@@ -344,6 +424,8 @@ class EngineConverter : public EngineConverterInterface {
    // Returns true if the selected candidate on the first segment covers all
    // conversion segments.
    bool IsFullSentenceCandidateSelected() const;
@@ -27115,7 +27155,7 @@ index 6d061cfca..f63c69892 100644
  
    // Returns the length of committed candidate's key in characters.
    // True is returned if the selected candidate is successfully committed.
-@@ -364,6 +442,49 @@ class EngineConverter : public EngineConverterInterface {
+@@ -364,6 +446,49 @@ class EngineConverter : public EngineConverterInterface {
  
    bool IsEmptySegment(const Segment& segment) const;
  
@@ -27165,7 +27205,7 @@ index 6d061cfca..f63c69892 100644
    // Handles selected_indices for usage stats.
    void InitializeSelectedCandidateIndices();
    void UpdateSelectedCandidateIndex();
-@@ -424,6 +545,50 @@ class EngineConverter : public EngineConverterInterface {
+@@ -424,6 +549,53 @@ class EngineConverter : public EngineConverterInterface {
    int32_t client_revision_;
  
    bool candidate_list_visible_;
@@ -27198,6 +27238,9 @@ index 6d061cfca..f63c69892 100644
 +  std::string asteria_text_before_;  // 打ち始める前に書いてあった文(切り替えなし入力)
 +  // 切り替えなし入力で、最後に見分けた「前の文・打ったキー」と、その文。
 +  mutable std::pair<std::string, std::string> asteria_mixed_text_;
++  // 切り替えなし入力で、入力中の候補を作ったときに英語とみなした所(小文字)と、打ったキー。
++  std::vector<std::string> asteria_english_;
++  std::string asteria_english_keys_;
 +  // 選び直しで選んだ文を、語ごとに分けた(表記, 読み)。GetReadingText が覚える。
 +  std::vector<std::pair<std::string, std::string>> asteria_source_pieces_;
 +  // 打っている途中の文と、入力中の候補から選んだ文を調べる。線を引くだけで、使われたかどうかは数えない。
@@ -65357,7 +65400,7 @@ index 4d3669e06..d436673f7 100644
  
  }  // namespace session
 diff --git a/src/session/session_test.cc b/src/session/session_test.cc
-index 012d822a5..1b5c07041 100644
+index 012d822a5..c24b1904a 100644
 --- a/src/session/session_test.cc
 +++ b/src/session/session_test.cc
 @@ -27,8 +27,12 @@
@@ -65877,7 +65920,7 @@ index 012d822a5..1b5c07041 100644
  TEST_F(SessionTest, MakeSureIMEOn) {
    MockEngine engine;
    std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
-@@ -10494,5 +10718,1700 @@ TEST_F(SessionTest, MultiSegmentSelectionCancel) {
+@@ -10494,5 +10718,1728 @@ TEST_F(SessionTest, MultiSegmentSelectionCancel) {
              "わたしのなまえはなかのです");
  }
  
@@ -67532,6 +67575,34 @@ index 012d822a5..1b5c07041 100644
 +  EXPECT_EQ(GetComposition(command_), "tokyoにく");
 +  EXPECT_TRUE(SendKey("Backspace", session_.get(), &command_));
 +  EXPECT_EQ(GetComposition(command_), "tokyoに");
++}
++
++TEST_F(SessionMultiTypeTest, SuggestionsKeepTypedEnglish) {
++  EXPECT_CALL(*converter_, StartPrediction(_, _))
++      .WillRepeatedly([&](const ConversionRequest& request, Segments* segments) {
++        const std::string key = request.composer().GetQueryForConversion();
++        segments->Clear();
++        Segment* segment = segments->add_segment();
++        segment->set_key(key);
++        for (const char* value : {"時に", "Tokyoに"}) {
++          AddCandidate(key, value, segment);
++          segment->mutable_candidate(segment->candidates_size() - 1)->attributes |=
++              converter::Attribute::REALTIME_CONVERSION;
++        }
++        return true;
++      });
++  const auto shown = [&](const absl::string_view keys, const absl::string_view value) {
++    SendKey("Escape", session_.get(), &command_);
++    InsertCharacterChars(keys, session_.get(), &command_);
++    for (const auto& c : command_.output().candidate_window().candidate()) {
++      if (c.value() == value) return true;
++    }
++    return false;
++  };
++  // 英語とみなした所をかなで読んだ候補は、窓に出さない。
++  EXPECT_FALSE(shown("tokyoni", "時に"));
++  EXPECT_TRUE(shown("tokyoni", "Tokyoに"));
++  EXPECT_TRUE(shown("ni", "時に"));
 +}
 +
 +TEST_F(SessionMultiTypeTest, EnglishIsShownWithoutSuggestions) {
