@@ -253,6 +253,8 @@ class Notepad(App):
     def launch(self):
         f = Path(tempfile.mkdtemp()) / f"{self.marker}.txt"
         f.write_text("", encoding="utf-8")
+        # 右端で折り返す。折り返さないと、長い文は確定する前と後で場所が変わり、窓が重なったかを見分けられない。
+        run(["reg", "add", r"HKCU\Software\Microsoft\Notepad", "/v", "fWrap", "/t", "REG_DWORD", "/d", "1", "/f"])
         self.proc = subprocess.Popen(["notepad.exe", str(f)])
 
     def text(self):
