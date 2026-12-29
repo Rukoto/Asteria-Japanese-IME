@@ -1180,6 +1180,16 @@ def mt_english(a):
     return "I want to go home "
 
 
+def mt_backspace(a):
+    """英単語の途中を、BackSpace で 1 文字ずつ消して打ち直す"""
+    a.d.type("google")
+    for _ in range(2):
+        a.d.press("back", gap=0.15)
+    a.d.type("d")
+    a.d.press("enter", gap=0.4)
+    return "googd"
+
+
 def mt_mixed(a):
     """日本語の途中に英単語を打ち、変換せずに確定する"""
     a.d.type("atarasiiuserdesu")
@@ -1303,7 +1313,7 @@ def turn_on_multitype():
     subprocess.run(["taskkill", "/F", "/IM", "mozc_server.exe"], capture_output=True)
 
 
-MULTITYPE = [mt_english, mt_mixed, mt_convert, mt_capital, mt_japanese_then_english, mt_stays_off]
+MULTITYPE = [mt_english, mt_backspace, mt_mixed, mt_convert, mt_capital, mt_japanese_then_english, mt_stays_off]
 MULTITYPE_ONLY = [mt_command, mt_code, mt_code_string, mt_code_toggle, mt_password]  # 決まったアプリだけで試す
 
 # 最後まで試せたが、外れた操作があったときの終了コード(道具が途中で止まったときの 1 と分ける)。

@@ -208,6 +208,16 @@ impl Splitter<'_> {
         {
             return Split::japanese(keys.len());
         }
+        if is_address(keys) {
+            let english = Piece {
+                keys: 0..keys.len(),
+                lang: Lang::English,
+            };
+            return Split {
+                pieces: vec![english],
+                gain: i32::MAX,
+            };
+        }
         let before = Before::of(left);
         let japanese = self
             .best(keys, before, finished, false)
@@ -471,7 +481,8 @@ impl Splitter<'_> {
             .iter()
             .position(|b| !b.is_ascii_alphabetic())
             .map_or(keys.len(), |n| at + n);
-        let lower = keys[at..run].to_ascii_lowercase();
+        let lower_all = keys.to_ascii_lowercase();
+        let lower = &lower_all[at..run];
         let clean = self.read(keys, at, true);
         for to in at + 1..=run {
             let word = &lower[..to - at];
@@ -487,6 +498,10 @@ impl Splitter<'_> {
                 };
             }
             let unreadable = clean.broken.is_some_and(|broken| broken <= to);
+            // 「don't」「it's」「we'll」の後ろ。
+            if to == run && shortened(&lower_all, at, word) {
+                cost = Some(0);
+            }
             // 文の始まりの「the」「we」「she」。かなでは「てぇ」「うぇ」「しぇ」で、日本語の文の始まりには少ない。
             // 打ったキーの全部が英文でよく使う 1 語なら、大文字で始まるとき(「Do」)、かなにならないとき(「now」)、
             // 「か」を「ca」と打ったことになるとき(「can」)も英語。
@@ -514,6 +529,22 @@ impl Splitter<'_> {
             }
         }
     }
+}
+
+/// Web のアドレス。
+pub(crate) fn is_address(keys: &str) -> bool {
+    let lower = keys.to_ascii_lowercase();
+    ["http://", "https://", "www."]
+        .iter()
+        .any(|head| lower.starts_with(head))
+}
+
+/// `at` から始まる `word` が、英単語とアポストロフィに続く、縮めた語(「don't」の「t」)か。
+pub(crate) fn shortened(keys: &str, at: usize, word: &str) -> bool {
+    matches!(word, "t" | "s" | "m" | "d" | "re" | "ve" | "ll")
+        && keys[..at]
+            .strip_suffix('\'')
+            .is_some_and(|before| before.ends_with(|c: char| c.is_ascii_alphabetic()))
 }
 
 /// 「ca」「cu」「co」の数。

@@ -51,3 +51,14 @@ fn counts_kana_spelled_with_c() {
     assert_eq!(crate::split::spelled_with_c("canocuco"), 3);
     assert_eq!(crate::split::spelled_with_c("chikaku"), 0);
 }
+
+#[test]
+fn finds_addresses_and_shortened_words() {
+    use crate::split::{is_address, shortened};
+    assert!(is_address("https://example.com/a.html"));
+    assert!(!is_address("httpwotukau"));
+    assert!(shortened("don't", 4, "t"));
+    assert!(shortened("we'll", 3, "ll"));
+    assert!(!shortened("'t", 1, "t"));
+    assert!(!shortened("don't", 0, "don"));
+}

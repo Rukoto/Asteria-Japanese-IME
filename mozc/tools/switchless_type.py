@@ -67,7 +67,7 @@ def block(text, name):
 
 
 def values(body):
-    return "".join(json.loads(f'"{v}"') for v in re.findall(r'^\s+value: "((?:[^"\\]|\\.)*)"', body, re.M))
+    return "".join(json.loads('"' + v.replace("\\'", "'") + '"') for v in re.findall(r'^\s+value: "((?:[^"\\]|\\.)*)"', body, re.M))
 
 
 def type_line(server, keys, left="", trace=None, slowest=None):
