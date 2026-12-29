@@ -8,6 +8,16 @@ on:
       run_id:
         description: 試す MSI を作った「Mozc (Windows)」の実行の番号
         required: true
+      multitype:
+        description: MultiType をオンにした表だけを作る
+        type: boolean
+        default: false
+      apps:
+        description: 'アプリを選ぶ(JSON の並び。1 つが 1 台。例: ["console","console"])'
+        default: ''
+      cases:
+        description: 操作を選ぶ(「,」区切り。同じものを並べると、その回数だけ打つ)
+        default: ''
   pull_request:
     paths:
       - .github/workflows/app-matrix.yml
@@ -26,11 +36,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        apps: ['notepad,edit,richedit,excel_like', 'wpf,edge,edge_editable', 'chrome,firefox', 'vscode,console,explorer', 'support']
+        # MultiType では、エディターとコマンドの窓の動きが変わるので、プログラムのファイル・Windows Terminal・パスワード欄も試す(docs/adr/0115)。
+        apps: ${{ fromJSON(inputs.apps || inputs.multitype
+          && '["notepad,edit,richedit", "wpf,edge,edge_password", "chrome,firefox", "vscode,vscode_program", "console,terminal,edge_editable"]'
+          || '["notepad,edit,richedit,excel_like", "wpf,edge,edge_editable", "chrome,firefox", "vscode,console,explorer", "support"]') }}
     env:
       KOTORI_DISPOSABLE_RUNNER: github-hosted
-      # 付けなければ v5.18.1 の公開に使った MSI。PR では、試験の道具が最後まで動くことを見る。古い版のままだと、その版にない機能の項目を 3 回ずつ試して、45 分に収まらない。
-      RUN_ID: ${{ inputs.run_id || '52340660812' }}
+      # 付けなければ v5.18.2 の公開に使った MSI。PR では、試験の道具が最後まで動くことを見る。古い版のままだと、その版にない機能の項目を 3 回ずつ試して、45 分に収まらない。
+      RUN_ID: ${{ inputs.run_id || '52564051333' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,9 +71,11 @@ jobs:
         env:
           PYTHONUTF8: '1'
           APPS: ${{ matrix.apps }}
+          MULTITYPE: ${{ inputs.multitype }}
+          CASES: ${{ inputs.cases }}
         run: |
           $msi = @('installer/AsteriaModels64.msi', 'installer/Asteria64.msi') | Where-Object { Test-Path $_ }
-          python -u mozc/tools/app_matrix.py --msi $msi --out app-matrix --apps $env:APPS
+          python -u mozc/tools/app_matrix.py --msi $msi --out app-matrix --apps $env:APPS "--cases=$env:CASES" $(if ($env:MULTITYPE -eq 'true') { '--multitype' })
           # 3 は「最後まで試せて、外れた操作があった」。PR は道具の変更を見る所なので、公開版の外れでは落とさない。
           if ($LASTEXITCODE -eq 3 -and $env:GITHUB_EVENT_NAME -eq 'pull_request') { Write-Host '::warning::外れた操作がある(表を見る)'; exit 0 }
           exit $LASTEXITCODE
@@ -77,7 +92,7 @@ jobs:
   # Chrome で打っている間に、版だけを上げた同じ MSI を上から入れ、入れた後もどのアプリでも打てるか(mozc/tools/upgrade_open_apps.py)。
   # v5.17.0 までは、およそ 4 台に 1 台で Chrome だけが打てなくなった。たまにしか起きないので、台数で見る。
   upgrade:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.multitype && !inputs.apps
     runs-on: windows-2025
     timeout-minutes: 25
     strategy:

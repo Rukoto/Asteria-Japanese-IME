@@ -181,9 +181,7 @@ impl Reading {
     /// キー `to` までに、小さい「ァィゥェォ」がある。
     fn has_small_vowel(&self, to: usize) -> bool {
         let read = self.ends.iter().take_while(|(end, _)| *end <= to).last();
-        read.is_some_and(|(_, bytes)| {
-            self.kana[..*bytes].contains(['ァ', 'ィ', 'ゥ', 'ェ', 'ォ'])
-        })
+        read.is_some_and(|(_, bytes)| self.kana[..*bytes].contains(['ァ', 'ィ', 'ゥ', 'ェ', 'ォ']))
     }
 }
 

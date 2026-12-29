@@ -1,6 +1,6 @@
 """本物のアプリに日本語を打ち、文字の消失・二重入力・モードの取り違えがないかを表にする。
 
-  python mozc/tools/app_matrix.py --msi Asteria64.msi --out app-matrix [--apps notepad,edge ...] [--cases ...]
+  python mozc/tools/app_matrix.py --msi Asteria64.msi --out app-matrix [--apps notepad,edge ...] [--cases ...] [--multitype]
 
 キーとマウスを送るので、使い捨ての Windows(GitHub Actions のランナー、Windows Sandbox)でだけ動く。普段の PC では止まる。
 変換の正解率は測らない(ab_suite.py の仕事)。アプリと IME の間で文字がこわれないことだけを見る。
@@ -180,6 +180,9 @@ class App:
     """入力先。開き方と、中の文字の読み方だけがアプリごとに違う。"""
     off_key = "ime_off"
     skip = ()  # このアプリでは意味のない操作
+    only = ()  # 書いてあれば、この操作だけを試す
+    also = ()  # 決まったアプリだけで試す操作のうち、試すもの
+    first = "かな"  # MultiType で、開いてすぐに「kana」と打って Enter を押したときに入る文字
 
     def __init__(self, desk, out, name, top):
         self.d, self.out, self.name, self.top = desk, out, name, top
@@ -284,6 +287,8 @@ class Wpf(Host):
 
 class Console(App):
     """コマンドの窓。1 行ずつ読むプログラムを動かし、受け取った行を見る。"""
+    first = "kana"
+    also = ("mt_command",)
     skip = ("click_while_typing", "reconvert", "reconvert_cancel", "reconvert_sentence", "pick_with_mouse", "long_sentence",
             "tab_prediction", "mode_per_app", "edit_after_commit")
 
@@ -314,8 +319,26 @@ class Console(App):
         self.base += len(self.text())
 
 
+class Terminal(Console):
+    """Windows Terminal。Windows の新しい作りの、コマンドの窓。"""
+    only = ("convert", "at_once", "mt_english", "mt_mixed", "mt_command")
+
+    def launch(self):
+        if not shutil.which("wt.exe"):
+            raise Skipped("Windows Terminal がない")
+        self.file = Path(tempfile.mkdtemp()) / "lines.txt"
+        self.file.write_text("", encoding="utf-8")
+        self.base = 0
+        self.proc = subprocess.Popen(["wt.exe", "-w", "new", "new-tab", "--suppressApplicationTitle", "--title", self.marker,
+                                      str(self.out / "ConsoleHost.exe"), "console", self.marker, str(self.file)])
+
+    def close(self):
+        subprocess.run(["taskkill", "/F", "/IM", "WindowsTerminal.exe"], capture_output=True)
+
+
 class VSCode(App):
     """VS Code。すぐに保存する設定にして、ファイルの中身を見る。"""
+    extension = "txt"
 
     def launch(self):
         exe = os.environ.get("VSCODE_EXE", "")
@@ -325,15 +348,24 @@ class VSCode(App):
         (home / "User" / "settings.json").write_text(json.dumps({
             "files.autoSave": "afterDelay", "files.autoSaveDelay": 50, "workbench.startupEditor": "none", "update.mode": "none",
             "telemetry.telemetryLevel": "off", "editor.quickSuggestions": False, "editor.wordBasedSuggestions": "off",
+            "editor.autoClosingQuotes": "never", "editor.autoClosingBrackets": "never", "editor.acceptSuggestionOnEnter": "off",
+            "editor.suggestOnTriggerCharacters": False, "editor.parameterHints.enabled": False, "editor.inlineSuggest.enabled": False,
             "editor.minimap.enabled": False, "editor.wordWrap": "on", "security.workspace.trust.enabled": False, "chat.disableAIFeatures": True,
             "workbench.secondarySideBar.defaultVisibility": "hidden", "extensions.ignoreRecommendations": True}), encoding="utf-8")
-        self.file = home / f"{self.marker}.txt"
+        self.file = home / f"{self.marker}.{self.extension}"
         self.file.write_text("", encoding="utf-8")
         self.proc = subprocess.Popen([exe, "--user-data-dir", str(home), "--extensions-dir", str(home / "ext"), "--skip-welcome",
                                       "--skip-release-notes", "--disable-gpu", "-n", str(self.file)])
 
     def text(self):
         return self.file.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+class VSCodeProgram(VSCode):
+    """VS Code で、プログラムのファイルを開いた窓。"""
+    extension = "js"
+    first = "kana"
+    only = ("mt_code", "mt_code_string", "mt_code_toggle")
 
 
 PAGE = """<!doctype html><meta charset=utf-8><title>MARKER</title>
@@ -406,6 +438,12 @@ class EdgeEditable(Edge):
     field = "<div class=f contenteditable></div>"
 
 
+class EdgePassword(Edge):
+    field = "<input class=f type=password autocomplete=off>"
+    first = "kana"
+    only = ("mt_password",)
+
+
 class Chrome(Web):
     paths = [r"C:\Program Files\Google\Chrome\Application\chrome.exe"]
 
@@ -417,7 +455,12 @@ class Firefox(Web):
         # 初回の案内(利用規約)が入力欄を隠すので、試験用のプロファイルでは出さない。
         prefs = {"browser.aboutwelcome.enabled": False, "browser.preonboarding.enabled": False,
                  "termsofuse.bypassNotification": True, "browser.shell.checkDefaultBrowser": False,
-                 "datareporting.policy.dataSubmissionPolicyBypassNotification": True}
+                 "datareporting.policy.dataSubmissionPolicyBypassNotification": True,
+                 # Firefox の案内と実験も止める。「タスクバーに固定しますか?」の窓が打っている途中に出て、Firefox が応答しなくなることがあった(2026-12-29)。
+                 "app.normandy.enabled": False, "app.shield.optoutstudies.enabled": False, "nimbus.rollouts.enabled": False,
+                 "messaging-system.rsexperimentloader.enabled": False, "datareporting.healthreport.uploadEnabled": False,
+                 **{f"browser.newtabpage.activity-stream.asrouter.providers.{name}": "" for name in (
+                     "onboarding", "cfr", "message-groups", "messaging-experiments")}}
         (Path(profile) / "user.js").write_text("".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items()))
         return ["-no-remote", "-profile", profile]
 
@@ -1125,6 +1168,141 @@ def window_replaced(a):
     return convert(a)
 
 
+# --- MultiType(docs/adr/0115)。切り替えずに、日本語と英語を打つ -----------------------------------
+
+def mt_english(a):
+    """英単語を打ち、Space で区切る"""
+    for word in ("hello", "world"):
+        a.d.type(word)
+        a.d.press("space", gap=0.3)
+    return "hello world "
+
+
+def mt_mixed(a):
+    """日本語の途中に英単語を打ち、変換せずに確定する"""
+    a.d.type("atarasiiuserdesu")
+    a.d.press("enter", gap=0.4)
+    return "あたらしいuserです"
+
+
+def mt_convert(a):
+    """日本語の途中に英単語を打ち、変換する"""
+    a.d.type("kinouhaGooglewotukatta")
+    a.d.press("space", gap=1.5)
+    a.d.press("enter", gap=0.4)
+    return "昨日はGoogleを使った"
+
+
+def mt_capital(a):
+    """ローマ字としても読める英単語を大文字から打ち、変換する"""
+    a.d.type("Tokyoniiku")
+    a.d.press("space", gap=1.5)
+    a.d.press("enter", gap=0.4)
+    return "Tokyoに行く"
+
+
+def mt_japanese_then_english(a):
+    """日本語を確定した後に、続けて英文を打つ"""
+    a.d.type("kyouha")
+    a.d.press("enter", gap=0.4)
+    for word in ("github", "actions"):
+        a.d.type(word)
+        a.d.press("space", gap=0.4)
+        if word == "github":  # 日本語の続きの英単語は、Space で変換する
+            a.d.press("enter", gap=0.4)
+            a.d.press("space", gap=0.4)
+    return "きょうはGitHub actions "
+
+
+def mt_stays_off(a):
+    """半角/全角で切ったら、別のアプリへ行って戻っても、切れたまま"""
+    a.d.press("kanji", gap=0.4)
+    a.d.type("abc")
+    a.other.focus()
+    a.focus()
+    a.d.press("end", "ctrl")
+    a.d.type("xyz")
+    wait(lambda: a.text() == "abcxyz", 3)
+    got = a.text()
+    a.ime(True)
+    need(got == "abcxyz", f"戻ったら入力モードが変わっていた: {got!r}")
+    return "abcxyz"
+
+
+def mt_command(a):
+    """コマンドの窓で、打ったとおりに入る。半角/全角を押せば日本語も打てる"""
+    a.ime(False)
+    a.d.type("git status")
+    a.flush()
+    a.d.press("kanji", gap=0.4)
+    a.d.type("kana")
+    a.d.press("enter", gap=0.4)
+    return "git statusかな"
+
+
+def mt_code(a):
+    """プログラムの行では打ったとおりに入り、コメントの中では日本語になる"""
+    a.ime(False)
+    a.d.type("let x = 1; // kyou")
+    a.d.press("enter", gap=0.6)
+    return "let x = 1; // きょう"
+
+
+def mt_code_string(a):
+    """文字列の中では日本語になり、閉じた後は打ったとおりに入る"""
+    a.ime(False)
+    a.d.type("f('ai")
+    a.d.press("enter", gap=0.6)
+    a.d.type("', b)")
+    return "f('あい', b)"
+
+
+def mt_code_toggle(a):
+    """プログラムの行でも、半角/全角を押せば日本語を打て、もう一度押せば戻る"""
+    a.ime(False)
+    a.d.type("ab ")
+    a.d.press("kanji", gap=0.4)
+    a.d.type("ai")
+    a.d.press("enter", gap=0.6)
+    a.d.press("kanji", gap=0.4)
+    a.d.type(" cd")
+    return "ab あい cd"
+
+
+def mt_password(a):
+    """パスワード欄では、打ったとおりに入る"""
+    a.d.type("kanaHello1")
+    return "kanaHello1"
+
+
+def opens_ready(a, folder):
+    """アプリを開いてすぐ、何も切り替えずに打つ"""
+    seen = None
+    for _ in range(10):
+        a.d.type("kana")
+        a.d.press("enter", gap=0.6)
+        a.flush()
+        seen = a.settled(0.3)
+        a.clear()
+        if seen == a.first:
+            return {"case": "opens_ready", "about": opens_ready.__doc__, "attempts": [{"ok": True, "seconds": 1}], "result": "ok"}
+        time.sleep(1)
+    shot(folder / f"{a.name}-opens_ready-0.png")
+    return {"case": "opens_ready", "about": opens_ready.__doc__, "result": "fail",
+            "attempts": [{"ok": False, "seconds": 10, "error": f"期待 {a.first!r} / 実際 {seen!r}"}]}
+
+
+def turn_on_multitype():
+    config = asteria_paths.profile_dir() / "config1.db"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    with config.open("ab") as f:
+        f.write(b"\x80\x0f\x01")  # asteria_switchless(240 番)を真に
+    subprocess.run(["taskkill", "/F", "/IM", "mozc_server.exe"], capture_output=True)
+
+
+MULTITYPE = [mt_english, mt_mixed, mt_convert, mt_capital, mt_japanese_then_english, mt_stays_off]
+MULTITYPE_ONLY = [mt_command, mt_code, mt_code_string, mt_code_toggle, mt_password]  # 決まったアプリだけで試す
+
 # 最後まで試せたが、外れた操作があったときの終了コード(道具が途中で止まったときの 1 と分ける)。
 OUT_OF_ORDER = 3
 CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, off_at_once, switched_off_at_once,
@@ -1133,7 +1311,8 @@ CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, 
          toggle_key, reconvert, reconvert_cancel, reconvert_sentence, long_sentence, space_through_sentence, window_below_lines,
          katakana_key, tab_prediction, mistake_notice, mistake_tab, mistake_left, click_back, mode_per_app]
 LAST = [window_restart, window_replaced, server_restart, fixed_from_start, killed_while_starting]  # 変換サーバーや候補の窓を止めるので、最後に試す
-APPS = dict(notepad=Notepad, edit=Host, richedit=Host, wpf=Wpf, edge=Edge, edge_editable=EdgeEditable, chrome=Chrome,
+MULTITYPE_APPS = dict(vscode_program=VSCodeProgram, terminal=Terminal, edge_password=EdgePassword)
+APPS = dict(**MULTITYPE_APPS, notepad=Notepad, edit=Host, richedit=Host, wpf=Wpf, edge=Edge, edge_editable=EdgeEditable, chrome=Chrome,
             firefox=Firefox, vscode=VSCode, console=Console)
 
 
@@ -1216,7 +1395,7 @@ def run_case(a, case, folder):
     return row
 
 
-def run_app(name, desk, out, cases):
+def run_app(name, desk, out, cases, multitype=False):
     result = {"app": name, "cases": []}
     a = APPS[name](desk, out, name, 0)
     kind = "edit" if name == "notepad" else "notepad"
@@ -1224,15 +1403,20 @@ def run_app(name, desk, out, cases):
         kind = "richedit" if name == "edit" else "edit"
     a.other = APPS[kind](desk, out, kind, 380)  # 移る先の、もう 1 つの窓
     try:
-        for x in (a.other, a):
-            x.start()
-            ime_ready(x)
+        a.other.start()
+        ime_ready(a.other)
+        a.start()
+        if multitype:
+            result["cases"].append(opens_ready(a, out))
+        if a.first == "かな" or not a.only:
+            ime_ready(a)
         loaded = tasklist("/M", "mozc_tip64*")
         # コマンドの窓は、窓の持ち主として中で動くプログラムを返す。部品を読み込むのは、窓を描く conhost.exe のほう。
         result["tip_loaded"] = (any(r[0].lower() == "conhost.exe" for r in loaded) if name == "console"
                                 else str(desk.pid(a.hwnd)) in [r[1] for r in loaded])
         before = asteria_pids()
-        for case in [c for c in cases if c.__name__ not in a.skip]:
+        cases = [c for c in cases if c.__name__ not in a.skip and (c.__name__ in a.only if a.only else c not in MULTITYPE_ONLY or c.__name__ in a.also)]
+        for case in [c for c in cases if c not in LAST]:
             row = run_case(a, case, out)
             if row is None:
                 continue
@@ -1241,9 +1425,11 @@ def run_app(name, desk, out, cases):
             print(f"  {name:14}{row['case']:20}{row['result']:6}{errors[0] if errors else ''}", flush=True)
         after = asteria_pids()
         result["restarted"] = sorted(k for k in before if after.get(k) != before[k])
-        for case in LAST:
+        for case in [c for c in cases if c in LAST]:
             result["cases"].append(run_case(a, case, out))
             print(f"  {name:14}{case.__name__:20}{result['cases'][-1]['result']}", flush=True)
+    except Skipped as e:
+        print(f"  {name}: 試さない: {e}", flush=True)
     except Failed as e:
         shot(out / f"{name}-start.png")
         result["error"] = str(e)
@@ -1285,6 +1471,7 @@ def explorer_rename(desk, out):
     hwnd = wait(lambda: next((h for h in desk.windows() if desk.cls(h) == "CabinetWClass" and folder.name in desk.text(h)), None), 30, 0.2)
     need(hwnd, "エクスプローラーの窓が出ない")
     desk.u.MoveWindow(hwnd, 0, 0, 900, 500, True)
+    time.sleep(3)  # 窓が出た直後は、一覧を選ぶキーを受け取らず、名前の変更が始まらないことがある(2026-12-30)。
     for name, keys, want in (("rename_convert", "nihonngo", "日本語"), ("rename_fast", "toukyou", "東京"), ("rename_cancel", "nihonngo", "a")):
         got = []
         for attempt in range(3):
@@ -1429,8 +1616,10 @@ def report(results):
     lines = ["# アプリの表", "", "○ 通った、△ たまに外れる、× いつも外れる、空欄 試していない", ""]
     if apps:
         lines += ["| 操作 | " + " | ".join(r["app"] for r in apps) + " |", "| --- |" + " --- |" * len(apps)]
-        for c in [*CASES, *LAST]:
+        for c in [opens_ready, *MULTITYPE, *MULTITYPE_ONLY, *CASES, *LAST]:
             cells = [next((mark[x["result"]] for x in r["cases"] if x["case"] == c.__name__), "") for r in apps]
+            if not any(cells):
+                continue
             lines.append(f"| {c.__doc__}({c.__name__}) | " + " | ".join(cells) + " |")
     lines += [f"\n- {r['app']}: " + "、".join(f"{c['case']} {mark[c['result']]}" for c in r["cases"]) for r in results if r not in apps]
     lines += ["", "## 外れ", ""]
@@ -1473,8 +1662,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--msi", type=Path, nargs="+", default=[], help="順に入れてから試す。付けなければ、入っているものを試す")
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--apps", default=",".join([*APPS, *SPECIAL]))
-    ap.add_argument("--cases", default=",".join(c.__name__ for c in CASES), help="打つ操作。同じものを並べると、その回数だけ打つ")
+    ap.add_argument("--apps", default=",".join([*(n for n in APPS if n not in MULTITYPE_APPS), *SPECIAL]))
+    ap.add_argument("--multitype", action="store_true", help="MultiType をオンにして、その操作も試す")
+    ap.add_argument("--cases", default="", help="打つ操作(付けなければ全部)。同じものを並べると、その回数だけ打つ")
     args = ap.parse_args()
     if not disposable():
         raise SystemExit("キーとマウスを送るので、使い捨ての Windows(GitHub Actions・Windows Sandbox)でだけ動かす")
@@ -1482,15 +1672,17 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     prepare([m.resolve() for m in args.msi], out)
+    if args.multitype:
+        turn_on_multitype()
     desk = Desk()
     shot(out / "desktop.png")
-    named = {c.__name__: c for c in CASES}
-    cases = [named[n] for n in args.cases.split(",")]  # 同じ操作を並べれば、その回数だけ打つ(まれな外れを探すとき)。
+    named = {c.__name__: c for c in [*CASES, *LAST, *MULTITYPE, *MULTITYPE_ONLY]}
+    cases = [named[n] for n in args.cases.split(",")] if args.cases else [*(MULTITYPE + MULTITYPE_ONLY if args.multitype else []), *CASES, *LAST]  # 同じ操作を並べれば、その回数だけ打つ(まれな外れを探すとき)。
     results = []
     for name in args.apps.split(","):
         started = time.monotonic()
         try:
-            results.append(SPECIAL[name](desk, out) if name in SPECIAL else run_app(name, desk, out, cases))
+            results.append(SPECIAL[name](desk, out) if name in SPECIAL else run_app(name, desk, out, cases, args.multitype))
         except Failed as e:
             shot(out / f"{name}-start.png")
             results.append({"app": name, "cases": [], "error": str(e)})
