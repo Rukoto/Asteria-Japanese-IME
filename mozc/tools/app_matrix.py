@@ -1396,7 +1396,7 @@ def support_window(desk, out):
         press(right - left - 90, 92)  # 応援する
         need(wait(lambda: not window(), 10), "「応援する」を押しても消えない")
         days = (int(saved("next_prompt_utc")) - time.time()) / 86400
-        need(179 < days < 181, f"次は 180 日後のはず: {days:.1f} 日後")
+        need(89 < days < 91, f"次は 90 日後のはず: {days:.1f} 日後")
         time.sleep(4)
         shot(out / "support-page.png")
 
