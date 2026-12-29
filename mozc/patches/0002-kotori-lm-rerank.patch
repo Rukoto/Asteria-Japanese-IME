@@ -24655,7 +24655,7 @@ index 70719c951..984125680 100644
      converter_->rewriter().Clear();
    }
 diff --git a/src/engine/engine_converter.cc b/src/engine/engine_converter.cc
-index fd03a6c0c..edf8ad484 100644
+index fd03a6c0c..b1f961fd1 100644
 --- a/src/engine/engine_converter.cc
 +++ b/src/engine/engine_converter.cc
 @@ -42,10 +42,15 @@
@@ -25912,7 +25912,7 @@ index fd03a6c0c..edf8ad484 100644
    FillOutput(composer, output);
    updated_command_ = converter::Candidate::DEFAULT_COMMAND;
    ResetResult();
-@@ -1259,6 +2113,143 @@ void MaybeFillConfig(converter::Candidate::Command command,
+@@ -1259,6 +2113,132 @@ void MaybeFillConfig(converter::Candidate::Command command,
  void EngineConverter::FillPreedit(const composer::Composer& composer,
                                    commands::Preedit* preedit) const {
    output::FillPreedit(composer, preedit);
@@ -25982,33 +25982,22 @@ index fd03a6c0c..edf8ad484 100644
 +    (piece.english ? english : japanese) = true;
 +  }
 +  if (!english || !japanese) return {};
-+  // エンジンは、大文字のある所を打ったとおりに残し、英単語を探さない。小文字にしても同じに分かれるなら、小文字で渡して、
-+  // 正しい表記(「Google」「iPhone」)を選ばせる。分かれないもの(「AInimakaseru」)は、大文字のまま渡す。
-+  std::string lower = keys;
-+  absl::AsciiStrToLower(&lower);
-+  const auto again = switchless->Split(lower, asteria_preceding_text_);
-+  const bool same =
-+      pieces.size() == again.size() &&
-+      std::equal(pieces.begin(), pieces.end(), again.begin(), [](const auto& a, const auto& b) {
-+        return a.end == b.end && a.english == b.english;
-+      });
++  // 大文字を入れて打ったときは、英語の所を打ったとおりに残す(「Web」「iPhone」「ID」)。エンジンに読ませると、「web」に
++  // なったり、かなとして読まれたり(「Tokyo」と「ときょ」)する。1 つでも大文字があるとエンジンは英単語を探さないので、同じ文の
++  // 小文字の英語(「HPyoriwebde」)も残す。全部小文字なら、エンジンに正しい表記(「Google」)を選ばせる。
++  const bool as_is = std::any_of(keys.begin(), keys.end(), absl::ascii_isupper);
 +  std::vector<AsteriaTyped> typed;
 +  size_t begin = 0;
 +  for (const AsteriaSwitchless::Piece& piece : pieces) {
-+    const size_t size = piece.end - begin;
-+    // 大文字から打った英語が、かなとしても読める(「Tokyo」と「ときょ」)と、エンジンは日本語にしてしまうことがある。大文字だけの語
-+    // (「ID」「Tシャツ」の「T」)は、大文字のまま使う。
-+    const bool as_is =
-+        piece.english && absl::ascii_isupper(keys[begin]) &&
-+        (std::none_of(keys.begin() + begin, keys.begin() + piece.end, absl::ascii_islower) ||
-+         Util::IsScriptType(AsteriaKana(composer, lower.substr(begin, size)), Util::HIRAGANA));
-+    const std::string part = (same && !as_is ? lower : keys).substr(begin, size);
-+    if (as_is || typed.empty() || typed.back().as_is) {
-+      typed.push_back({part, as_is});
-+    } else {
-+      typed.back().keys += part;
-+    }
++    std::string part = keys.substr(begin, piece.end - begin);
 +    begin = piece.end;
++    if (piece.english && as_is) {
++      typed.push_back({part, true});
++      continue;
++    }
++    absl::AsciiStrToLower(&part);
++    if (typed.empty() || typed.back().as_is) typed.push_back({"", false});
++    typed.back().keys += part;
 +  }
 +  return typed;
 +}
@@ -26056,7 +26045,7 @@ index fd03a6c0c..edf8ad484 100644
  }
  
  void EngineConverter::FillOutput(const composer::Composer& composer,
-@@ -1272,7 +2263,7 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
+@@ -1272,7 +2252,7 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
    }
    if (CheckState(COMPOSITION)) {
      if (!composer.Empty()) {
@@ -26065,7 +26054,7 @@ index fd03a6c0c..edf8ad484 100644
      }
    }
  
-@@ -1287,18 +2278,31 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
+@@ -1287,18 +2267,31 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
      // When the suggestion comes from zero query suggestion, the
      // composer is empty.  In that case, preedit is not rendered.
      if (!composer.Empty()) {
@@ -26099,7 +26088,7 @@ index fd03a6c0c..edf8ad484 100644
    // All candidate words
    if (CheckState(SUGGESTION | PREDICTION | CONVERSION)) {
      FillAllCandidateWords(output->mutable_all_candidate_words());
-@@ -1315,10 +2319,69 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
+@@ -1315,10 +2308,69 @@ void EngineConverter::FillOutput(const composer::Composer& composer,
    }
  }
  
@@ -26169,7 +26158,7 @@ index fd03a6c0c..edf8ad484 100644
  
    if (engine_converter->CheckState(SUGGESTION | PREDICTION | CONVERSION)) {
      // UpdateCandidateList() is not simple setter and it uses some members.
-@@ -1333,9 +2396,24 @@ EngineConverter* EngineConverter::Clone() const {
+@@ -1333,9 +2385,24 @@ EngineConverter* EngineConverter::Clone() const {
  void EngineConverter::ResetResult() { result_.Clear(); }
  
  void EngineConverter::ResetState() {
@@ -26194,7 +26183,7 @@ index fd03a6c0c..edf8ad484 100644
    candidate_list_visible_ = false;
    candidate_list_.Clear();
    selected_candidate_indices_.clear();
-@@ -1542,6 +2620,18 @@ int GetT13nId(const transliteration::TransliterationType type) {
+@@ -1542,6 +2609,18 @@ int GetT13nId(const transliteration::TransliterationType type) {
  }
  }  // namespace
  
@@ -26213,7 +26202,7 @@ index fd03a6c0c..edf8ad484 100644
  void EngineConverter::AppendCandidateList() {
    DCHECK(CheckState(SUGGESTION | PREDICTION | CONVERSION));
  
-@@ -1562,15 +2652,54 @@ void EngineConverter::AppendCandidateList() {
+@@ -1562,15 +2641,54 @@ void EngineConverter::AppendCandidateList() {
      return c.value;
    };
  
@@ -26270,7 +26259,7 @@ index fd03a6c0c..edf8ad484 100644
        candidate_list_visible_ = true;
      }
    }
-@@ -1621,6 +2750,15 @@ void EngineConverter::AppendCandidateList() {
+@@ -1621,6 +2739,15 @@ void EngineConverter::AppendCandidateList() {
  void EngineConverter::UpdateCandidateList() {
    DCHECK(CheckState(SUGGESTION | PREDICTION | CONVERSION));
    candidate_list_.Clear();
@@ -26286,7 +26275,7 @@ index fd03a6c0c..edf8ad484 100644
    AppendCandidateList();
  }
  
-@@ -1630,6 +2768,16 @@ int EngineConverter::GetCandidateIndexForConverter(
+@@ -1630,6 +2757,16 @@ int EngineConverter::GetCandidateIndexForConverter(
    // If segment_index does not point to the focused segment, the value
    // should be always zero.
    if (segment_index != segment_index_) {
@@ -26303,7 +26292,7 @@ index fd03a6c0c..edf8ad484 100644
      return 0;
    }
    return candidate_list_.focused_id();
-@@ -1675,8 +2823,14 @@ bool EngineConverter::IsFullSentenceCandidateSelected() const {
+@@ -1675,8 +2812,14 @@ bool EngineConverter::IsFullSentenceCandidateSelected() const {
  
  void EngineConverter::FillConversion(commands::Preedit* preedit) const {
    DCHECK(CheckState(PREDICTION | CONVERSION));
@@ -26319,7 +26308,7 @@ index fd03a6c0c..edf8ad484 100644
  }
  
  void EngineConverter::FillResult(commands::Result* result) const {
-@@ -1708,10 +2862,51 @@ void EngineConverter::FillCandidateWindow(
+@@ -1708,10 +2851,51 @@ void EngineConverter::FillCandidateWindow(
      return;
    }
  
@@ -26374,7 +26363,7 @@ index fd03a6c0c..edf8ad484 100644
    // Shortcut keys
    if (CheckState(PREDICTION | CONVERSION)) {
      output::FillShortcuts(GetCandidateShortcuts(selection_shortcut_),
-@@ -1800,6 +2995,16 @@ void EngineConverter::FillAllCandidateWords(
+@@ -1800,6 +2984,16 @@ void EngineConverter::FillAllCandidateWords(
                   << ", segments_size: " << segments_.conversion_segments_size();
      return;
    }
@@ -26391,7 +26380,7 @@ index fd03a6c0c..edf8ad484 100644
    const Segment& segment = segments_.conversion_segment(segment_index_);
    output::FillAllCandidateWords(segment, candidate_list_, category, candidates);
  }
-@@ -1820,15 +3025,525 @@ void EngineConverter::FillIncognitoCandidateWords(
+@@ -1820,15 +3014,525 @@ void EngineConverter::FillIncognitoCandidateWords(
    }
  }
  
@@ -26917,7 +26906,7 @@ index fd03a6c0c..edf8ad484 100644
    config_ = std::move(config);
    updated_command_ = converter::Candidate::DEFAULT_COMMAND;
    selection_shortcut_ = config_->selection_shortcut();
-@@ -1836,6 +3551,7 @@ void EngineConverter::SetConfig(std::shared_ptr<const config::Config> config) {
+@@ -1836,6 +3540,7 @@ void EngineConverter::SetConfig(std::shared_ptr<const config::Config> config) {
  }
  
  void EngineConverter::OnStartComposition(const commands::Context& context) {
@@ -65257,7 +65246,7 @@ index 4d3669e06..d436673f7 100644
  
  }  // namespace session
 diff --git a/src/session/session_test.cc b/src/session/session_test.cc
-index 012d822a5..607d02eed 100644
+index 012d822a5..9376f59e7 100644
 --- a/src/session/session_test.cc
 +++ b/src/session/session_test.cc
 @@ -27,8 +27,12 @@
@@ -65777,7 +65766,7 @@ index 012d822a5..607d02eed 100644
  TEST_F(SessionTest, MakeSureIMEOn) {
    MockEngine engine;
    std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
-@@ -10494,5 +10718,1639 @@ TEST_F(SessionTest, MultiSegmentSelectionCancel) {
+@@ -10494,5 +10718,1640 @@ TEST_F(SessionTest, MultiSegmentSelectionCancel) {
              "わたしのなまえはなかのです");
  }
  
@@ -67253,7 +67242,8 @@ index 012d822a5..607d02eed 100644
 +  std::vector<Piece> Split(const std::string& keys, const std::string& left) const override {
 +    std::string lower = keys;
 +    absl::AsciiStrToLower(&lower);
-+    for (const char* word : {"tokyo", "github", "t"}) {
++    if (lower == "githubtotokyo") return {{6, true}, {8, false}, {13, true}};
++    for (const char* word : {"tokyo", "t"}) {
 +      if (lower.starts_with(word) && lower.size() > strlen(word)) {
 +        return {{strlen(word), true}, {keys.size(), false}};
 +      }
@@ -67398,16 +67388,16 @@ index 012d822a5..607d02eed 100644
 +        AddCandidate(asked, asked, segment);
 +        return true;
 +      });
-+  // かなとしても読める語は、そのまま変換に渡す。読めない語は、エンジンが正しい表記を選べるように、打ったキーで渡す。
++  // 大文字を入れて打ったときは、英語の所を打ったとおりに渡す。同じ文の小文字の英語も残す。
 +  InsertCharacterChars("Tokyoniiku", session_.get(), &command_);
 +  EXPECT_TRUE(SendKey("Space", session_.get(), &command_));
 +  EXPECT_EQ(asked, "Tokyoにいく");
 +  EXPECT_TRUE(SendKey("Escape", session_.get(), &command_));
 +  EXPECT_EQ(GetComposition(command_), "Tokyoにいく");
 +  EXPECT_TRUE(SendKey("Escape", session_.get(), &command_));
-+  InsertCharacterChars("Githubniiku", session_.get(), &command_);
++  InsertCharacterChars("GitHubtotokyo", session_.get(), &command_);
 +  EXPECT_TRUE(SendKey("Space", session_.get(), &command_));
-+  EXPECT_EQ(asked, "ぎてゅbにいく");
++  EXPECT_EQ(asked, "GitHubとtokyo");
 +  EXPECT_TRUE(SendKey("Escape", session_.get(), &command_));
 +  EXPECT_TRUE(SendKey("Escape", session_.get(), &command_));
 +  InsertCharacterChars("Tshatsu", session_.get(), &command_);

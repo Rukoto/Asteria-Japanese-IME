@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLSID, PROFILE = "{2A1ADAE4-8061-4AC0-A7D4-713BF8DCB591}", "{455A87E7-275F-4582-92CB-6600917A436D}"
 TIP = f"0411:{CLSID}{PROFILE}"
 VK = dict(enter=0x0D, space=0x20, esc=0x1B, back=0x08, delete=0x2E, down=0x28, left=0x25, end=0x23, convert=0x1C, ime_on=0x16,
-          ime_off=0x1A, kanji=0x19, ctrl=0x11, a=0x41, tab=0x09, f7=0x76, home=0x24, hiragana=0xF2, f2=0x71, f5=0x74)
+          ime_off=0x1A, kanji=0x19, hankaku=0xF4, shift=0x10, ctrl=0x11, a=0x41, tab=0x09, f7=0x76, home=0x24, hiragana=0xF2, f2=0x71, f5=0x74)
 
 
 def disposable():
@@ -115,9 +115,11 @@ class Desk:
 
     def type(self, text, gap=0.015):
         for ch in text:
-            vk = self.u.VkKeyScanW(ord(ch))
-            need(0 <= vk < 0x100, f"打てない文字: {ch}")
-            self.send(self.key(vk, False), self.key(vk, True))
+            scan = self.u.VkKeyScanW(ord(ch))
+            vk, shift = scan & 0xFF, scan >> 8
+            need(scan >= 0 and shift in (0, 1), f"打てない文字: {ch}")
+            hold = [VK["shift"]] if shift else []
+            self.send(*[self.key(v, False) for v in (*hold, vk)], *[self.key(v, True) for v in (vk, *hold)])
             if gap:
                 time.sleep(gap)
 
@@ -1259,12 +1261,13 @@ def mt_code_string(a):
 
 def mt_code_toggle(a):
     """プログラムの行でも、半角/全角を押せば日本語を打て、もう一度押せば戻る"""
+    # 日本語キーボードの 半角/全角 が出す番号。Alt と一緒に押したときの VK_KANJI は、VS Code では Windows が受け取り、IME に渡さない。
     a.ime(False)
     a.d.type("ab ")
-    a.d.press("kanji", gap=0.4)
+    a.d.press("hankaku", gap=0.4)
     a.d.type("ai")
     a.d.press("enter", gap=0.6)
-    a.d.press("kanji", gap=0.4)
+    a.d.press("hankaku", gap=0.4)
     a.d.type(" cd")
     return "ab あい cd"
 
@@ -1284,7 +1287,7 @@ def opens_ready(a, folder):
         a.flush()
         seen = a.settled(0.3)
         a.clear()
-        if seen == a.first:
+        if seen.rstrip("\n") == a.first:  # プログラムの行では、Enter もそのまま入る
             return {"case": "opens_ready", "about": opens_ready.__doc__, "attempts": [{"ok": True, "seconds": 1}], "result": "ok"}
         time.sleep(1)
     shot(folder / f"{a.name}-opens_ready-0.png")
