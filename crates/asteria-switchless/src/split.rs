@@ -84,6 +84,8 @@ impl Before {
             .take(3)
             .count();
         match words {
+            // 「今日はGitHub 」のように、日本語のすぐ後ろの英単語と空白。
+            0 if last.is_ascii_alphabetic() => Self::English(1),
             0 => Self::Nothing,
             n => Self::English(n as u8),
         }

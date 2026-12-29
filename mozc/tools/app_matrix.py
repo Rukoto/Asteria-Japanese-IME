@@ -1185,9 +1185,9 @@ def mt_backspace(a):
     a.d.type("google")
     for _ in range(2):
         a.d.press("back", gap=0.15)
-    a.d.type("d")
+    a.d.type("le")
     a.d.press("enter", gap=0.4)
-    return "googd"
+    return "google"
 
 
 def mt_mixed(a):

@@ -40,6 +40,7 @@ fn before_tells_the_language_being_written() {
         ("I want ", Before::English(2)),
         ("I want to go ", Before::English(3)),
         ("明日 Google ", Before::English(1)),
+        ("今日はGitHub ", Before::English(1)),
         ("12 ", Before::Nothing),
     ] {
         assert_eq!(Before::of(left), expected, "{left}");
