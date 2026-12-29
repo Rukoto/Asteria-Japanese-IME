@@ -45,3 +45,9 @@ fn before_tells_the_language_being_written() {
         assert_eq!(Before::of(left), expected, "{left}");
     }
 }
+
+#[test]
+fn counts_kana_spelled_with_c() {
+    assert_eq!(crate::split::spelled_with_c("canocuco"), 3);
+    assert_eq!(crate::split::spelled_with_c("chikaku"), 0);
+}

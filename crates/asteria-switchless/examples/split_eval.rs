@@ -50,6 +50,7 @@ fn main() {
             "margin" => weights.margin = value,
             "margin2" => weights.margin_unfinished = value,
             "shifted" => weights.shifted = value,
+            "ca" => weights.spelled_with_c = value,
             "one" => weights.letter_word = value,
             "capital" => weights.capital_letter = value,
             "common" => weights.common_word = value,

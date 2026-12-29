@@ -75,7 +75,8 @@ def type_line(server, keys, left="", trace=None, slowest=None):
     document, preedit = left, ""
     for key in keys:
         name = NAMED.get(key, key)
-        option = 'context.preceding_text="' + document[-60:].replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+        # アプリが知らせる「カーソルの前の文字」には、未確定の文字も入っている。
+        option = 'context.preceding_text="' + (document + preedit)[-60:].replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
         started = time.perf_counter()
         out = server.send(f"SEND_KEY_WITH_OPTION\t{name}\t{option}")
         if slowest is not None:

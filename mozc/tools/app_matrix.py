@@ -1173,11 +1173,11 @@ def window_replaced(a):
 # --- MultiType(docs/adr/0115)。切り替えずに、日本語と英語を打つ -----------------------------------
 
 def mt_english(a):
-    """英単語を打ち、Space で区切る"""
-    for word in ("hello", "world"):
+    """英単語を打ち、Space で区切る。ローマ字としても読める語(home)も、英文の続きなら英語になる"""
+    for word in ("I", "want", "to", "go", "home"):
         a.d.type(word)
         a.d.press("space", gap=0.3)
-    return "hello world "
+    return "I want to go home "
 
 
 def mt_mixed(a):

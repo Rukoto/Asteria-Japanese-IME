@@ -110,6 +110,8 @@ pub struct Weights {
     pub broken: i32,
     /// Shift と一緒に打った英字を、日本語として読む。
     pub shifted: i32,
+    /// 「か」「く」「こ」を「ca」「cu」「co」と打った 1 つ。ふつうは k で打つ。
+    pub spelled_with_c: i32,
     /// 英文の「a」と「I」。
     pub letter_word: i32,
     /// 大文字 1 つ(「Xを見る」「Aさん」「Tシャツ」)。
@@ -138,6 +140,7 @@ impl Default for Weights {
             unknown_kana: 4500,
             broken: 7000,
             shifted: 14000,
+            spelled_with_c: 1500,
             letter_word: 4500,
             capital_letter: 3000,
             common_word: 3500,
@@ -297,6 +300,7 @@ impl Splitter<'_> {
             _ => 0,
         };
         let mut add = |to: usize, left: u16, right: u16, cost: i32| {
+            let cost = cost + w.spelled_with_c * spelled_with_c(&keys[at..to]);
             let best = states[at]
                 .iter()
                 .enumerate()
@@ -482,8 +486,16 @@ impl Splitter<'_> {
                     false => known.then_some(w.letter_word),
                 };
             }
+            let unreadable = clean.broken.is_some_and(|broken| broken <= to);
             // 文の始まりの「the」「we」「she」。かなでは「てぇ」「うぇ」「しぇ」で、日本語の文の始まりには少ない。
-            let opens = at == 0 && before == Before::Nothing && clean.has_small_vowel(to);
+            // 打ったキーの全部が英文でよく使う 1 語なら、大文字で始まるとき(「Do」)、かなにならないとき(「now」)、
+            // 「か」を「ca」と打ったことになるとき(「can」)も英語。
+            let whole = to == keys.len() && !one;
+            let ca = matches!(word.as_bytes(), [b'c', b'a' | b'u' | b'o', ..]);
+            let opens = at == 0
+                && before == Before::Nothing
+                && (clean.has_small_vowel(to)
+                    || whole && (capital || finished && (unreadable || ca)));
             if (follows || opens) && is_common(word) {
                 let common = w.common_word - if opens { w.english_first } else { 0 };
                 cost = Some(cost.map_or(common, |c| c.min(common)));
@@ -493,7 +505,6 @@ impl Splitter<'_> {
                 cost = cost.into_iter().chain(going).min();
             }
             // 一覧にない英語は、日本語として読めない所だけ。
-            let unreadable = clean.broken.is_some_and(|broken| broken <= to);
             if word.len() >= 3 && unreadable {
                 let unlisted = w.unlisted + w.unlisted_letter * word.len() as i32;
                 cost = Some(cost.map_or(unlisted, |c| c.min(unlisted)));
@@ -503,6 +514,14 @@ impl Splitter<'_> {
             }
         }
     }
+}
+
+/// 「ca」「cu」「co」の数。
+pub(crate) fn spelled_with_c(keys: &str) -> i32 {
+    let pairs = keys.as_bytes().windows(2);
+    pairs
+        .filter(|p| matches!(p, [b'c', b'a' | b'u' | b'o']))
+        .count() as i32
 }
 
 fn is_kana(c: char) -> bool {
