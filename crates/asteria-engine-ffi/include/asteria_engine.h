@@ -115,8 +115,6 @@ void asteria_engine_cancel(AsteriaEngine* engine);
 void asteria_engine_set_effort(AsteriaEngine* engine, int level);
 /* 思考時間の目盛り(1〜8)。考える量と AI が作る文の本数の両方を決める。古い DLL にはない。 */
 void asteria_engine_set_think_preset(AsteriaEngine* engine, int preset);
-/* 打ち間違いの直しを入れる(0 以外)・切る(0)。古い DLL にはない。 */
-void asteria_engine_set_typo_correction(AsteriaEngine* engine, int on);
 
 /* 閉じる(走っている採点は打ち切る)。NULL は何もしない。 */
 void asteria_engine_close(AsteriaEngine* engine);

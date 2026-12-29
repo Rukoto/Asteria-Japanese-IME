@@ -282,18 +282,17 @@ impl TypoFixer {
         left_context: &str,
         cancel: &CancelToken,
     ) -> Option<TypoFix> {
-        let plan = self.prepare(dict, typed, typed_reading, true, cancel)?;
+        let plan = self.prepare(dict, typed, typed_reading, cancel)?;
         self.decide(dict, plan, scorer, typed_surface, left_context, cancel)
     }
 
     /// もっともらしい直し方(読み)を選ぶ(CPU だけ。AI で文を選び直している間に、別のスレッドで選べる。2026-12-02)。
-    /// 今の 1 番目の文はまだ要らない。`typos` が偽なら、英単語だけを探す。
+    /// 今の 1 番目の文はまだ要らない。
     pub fn prepare(
         &self,
         dict: &Dictionary,
         typed: &str,
         typed_reading: &str,
-        typos: bool,
         cancel: &CancelToken,
     ) -> Option<TypoPlan> {
         if typed.len() < MIN_KEYS || typed.len() > MAX_KEYS || !typed.is_ascii() {
@@ -313,11 +312,7 @@ impl TypoFixer {
             None => rater.beside(h, WIDE),
         });
         let t_mixed = started.elapsed();
-        let mut slips = if typos {
-            self.hypotheses(typed, typed_reading)
-        } else {
-            Vec::new()
-        };
+        let mut slips = self.hypotheses(typed, typed_reading);
         if slips.len() > MAX_READINGS {
             let mut promising: Vec<_> = (slips.into_iter())
                 .map(|(reading, channel)| (channel + rater.doubt(&reading), (reading, channel)))
