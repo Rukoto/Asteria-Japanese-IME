@@ -80,7 +80,8 @@ impl Before {
         }
         let words = trimmed
             .rsplit([' ', '\t'])
-            .take_while(|w| w.is_ascii() && w.bytes().any(|b| b.is_ascii_alphabetic()))
+            .take_while(|w| w.is_ascii())
+            .filter(|w| w.bytes().any(|b| b.is_ascii_alphabetic()))
             .take(3)
             .count();
         match words {
@@ -249,7 +250,7 @@ impl Splitter<'_> {
             Before::English(_) => true,
             Before::Nothing => opens_sentence(keys) || ends_in_english(left),
         };
-        english && self.split(keys, left, true).all_english()
+        english && (is_number(keys) || self.split(keys, left, true).all_english())
     }
 
     fn best(
@@ -559,6 +560,11 @@ pub(crate) fn shortened(keys: &str, at: usize, word: &str) -> bool {
 pub(crate) fn ends_in_english(left: &str) -> bool {
     let line = left.lines().rev().find(|l| !l.trim().is_empty());
     line.is_some_and(|l| l.is_ascii() && l.trim().contains(' '))
+}
+
+/// 「3」「10:30」のような、数字と記号だけの語か。英文の途中なら、英単語と同じに区切る(「at 3 pm」)。
+pub(crate) fn is_number(keys: &str) -> bool {
+    keys.bytes().any(|b| b.is_ascii_digit()) && !keys.bytes().any(|b| b.is_ascii_alphabetic())
 }
 
 /// 「ca」「cu」「co」の数。

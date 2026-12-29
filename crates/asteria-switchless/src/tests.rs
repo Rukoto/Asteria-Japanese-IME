@@ -42,6 +42,8 @@ fn before_tells_the_language_being_written() {
         ("明日 Google ", Before::English(1)),
         ("今日はGitHub ", Before::English(1)),
         ("12 ", Before::Nothing),
+        ("We meet at 3 ", Before::English(3)),
+        ("1. ", Before::Nothing),
     ] {
         assert_eq!(Before::of(left), expected, "{left}");
     }
@@ -66,7 +68,10 @@ fn finds_addresses_and_shortened_words() {
 
 #[test]
 fn space_after_the_first_word_depends_on_the_word() {
-    use crate::{english::opens_sentence, split::ends_in_english};
+    use crate::{
+        english::opens_sentence,
+        split::{ends_in_english, is_number},
+    };
     for word in ["She", "Fix", "GitHub", "I", "i", "thanks", "let's", "Yes,"] {
         assert!(opens_sentence(word), "{word}");
     }
@@ -76,4 +81,6 @@ fn space_after_the_first_word_depends_on_the_word() {
     assert!(ends_in_english("I have a pen.\n"));
     assert!(!ends_in_english("今日は晴れ。\n"));
     assert!(!ends_in_english(""));
+    assert!(is_number("3") && is_number("10:30") && is_number("$5"));
+    assert!(!is_number("3ji") && !is_number("-"));
 }

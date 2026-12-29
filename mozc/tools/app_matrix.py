@@ -1237,6 +1237,7 @@ def mt_stays_off(a):
     a.focus()
     a.d.press("end", "ctrl")
     a.d.type("xyz")
+    a.flush()
     wait(lambda: a.text() == "abcxyz", 3)
     got = a.text()
     a.ime(True)
@@ -1249,10 +1250,19 @@ def mt_command(a):
     a.ime(False)
     a.d.type("git status")
     a.flush()
-    a.d.press("kanji", gap=0.4)
+    a.d.press("hankaku", gap=0.4)
     a.d.type("kana")
     a.d.press("enter", gap=0.4)
-    return "git statusかな"
+    a.flush()
+    a.d.press("hankaku", gap=0.4)
+    a.d.type("ls")
+    a.flush()
+    # 英語キーボードの Alt+` は Windows が受け取り、オフとオンを切り替える。オンにしたときに日本語になる。
+    for _ in range(2):
+        a.d.press("kanji", gap=0.4)
+    a.d.type("neko")
+    a.d.press("enter", gap=0.4)
+    return "git statusかなlsねこ"
 
 
 def mt_code(a):
