@@ -23,6 +23,14 @@
 作り直す。12/24 までにこの道具で保存した版には、製品の名前の辞書が入っていない)→ 最後の MSI でアプリの表(「App matrix」。Chrome で打っている間の更新も、同じ実行の中で 16 台で試す)→
 Sandbox で前の版からの更新 → 公開の文は、その版で変わったことだけを書き、前の版の節は `docs/CHANGELOG.md` へ移す(#389)。
 
+**v5.18.2(2026-12-30)**: 確かめた結果は [release-v5182](verification/release-v5182-20261230.md)。
+- **折り返した文に候補の窓が重ならないようにした**(#452、REQ-10-7、[記録](verification/candidate-below-wrapped-text-20261229.md))。先頭の行から最後の行までを、
+  避ける場所として渡す(`src/win32/tip/tip_ui_handler_conventional.cc` の `AsteriaCoverTextLines`)。
+- **応援のお願いを、Windows の通知から、画面の右下に自分で描く窓に変えた**([ADR 0113](adr/0113-recap-window.md)、[記録](verification/recap-window-20261229.md))。
+  「応援する」は `https://stemstudio.dev/asteria/support?from=app` だけを開く(`src/gui/tool/kotori_support_window.cc`・`kotori_support_reminder.cc`)。
+- **打ち間違いの補正を切る設定をなくし、いつも補正する**(利用者の判断、[ADR 0114](adr/0114-always-fix-typos.md))。前の版でオフにして保存した設定も読まない。
+  README の設定画面の画像(`docs/images/settings.png`)と、その説明には、なくしたスイッチが残っている。差し替えは利用者に見せてから。
+
 **v5.18.1(2026-12-29)**: CI で作った MSI は 5.18.6685.100。下の 1 つだけを v5.18.0 に足した(利用者の判断、12/29)。確かめた結果は
 [release-v5181](verification/release-v5181-20261229.md)。利用者の PC にはまだ入れていない。
 - **更新の後に、開いていたアプリで候補の窓が出なくなるのを直す**(REQ-10-7、[ADR 0112](adr/0112-bring-back-candidate-window.md)、
