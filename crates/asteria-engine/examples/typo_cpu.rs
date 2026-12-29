@@ -58,7 +58,7 @@ fn main() {
             let hira = kata_to_hira(&reading);
             let leftover = reading.chars().any(|c| ('ａ'..='ｚ').contains(&c));
             let start = Instant::now();
-            let plan = fixer.prepare(&dict, &typed, &reading, true, &cancel);
+            let plan = fixer.prepare(&dict, &typed, &reading, &cancel);
             let prepare_ms = ms(start);
             // 打ったままよりずっと悪いものは比べない(子音が残るときの良さは、打ったままとの比ではない)。
             let best = |kind| {

@@ -18,7 +18,7 @@ use asteria_lm::rerank::CancelToken;
 use crate::rank::{self, RankedSurfaces};
 use crate::typo::{Kind, TypoFixer, TypoPlan};
 use crate::{
-    closing, effort, hira_to_kata, knobs, repeat, review, short, AiOutcome, Choice, ChooseRequest,
+    closing, hira_to_kata, knobs, repeat, review, short, AiOutcome, Choice, ChooseRequest,
     ChooseResult, Engine, Source, TOP,
 };
 
@@ -56,9 +56,9 @@ impl<'a> Input<'a> {
         !self.typed.is_empty() && !self.capitals
     }
 
-    /// 打ったキーの読み方の候補を選ぶ。設定で「打ち間違いを補正する」を切ったときは、混ぜて打った英単語だけを探す。
+    /// 打ったキーの読み方の候補(打ち間違いを直した読みと、混ぜて打った英単語)を選ぶ。
     fn plan(&self, fixer: &TypoFixer, dict: &Dictionary, cancel: &CancelToken) -> Option<TypoPlan> {
-        fixer.prepare(dict, &self.typed, &self.reading, effort::typo_on(), cancel)
+        fixer.prepare(dict, &self.typed, &self.reading, cancel)
     }
 
     fn left(&self) -> &'a str {

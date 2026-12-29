@@ -203,12 +203,6 @@ fn open_choose_read_and_free_without_ai() {
         0
     );
 
-    // 打ち間違いの補正のスイッチ。最後はオン(既定)に戻す。
-    asteria_engine_set_typo_correction(e, 0);
-    assert!(!asteria_engine::effort::typo_on());
-    asteria_engine_set_typo_correction(e, 1);
-    assert!(asteria_engine::effort::typo_on());
-
     // SAFETY: open が返した engine を 1 回だけ閉じる。
     unsafe {
         asteria_engine_cancel(e);

@@ -4,7 +4,7 @@
 //! 設定画面の値を Mozc が `asteria_engine_set_effort` で渡す。評価では `ASTERIA_ENGINE_EFFORT` で上書きできる。
 //! 個々の部品の環境変数(`ASTERIA_ENGINE_REVIEW` など)を付ければ、そちらが優先する。
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// 速い: AI が作る文の本数を絞り(6 → 3)、打ち間違いの直しを絞り、見直しをしない。
 pub const FAST: u8 = 0;
@@ -16,19 +16,6 @@ pub const DEEP: u8 = 2;
 static LEVEL: AtomicU8 = AtomicU8::new(STANDARD);
 /// 思考時間の目盛り(1〜8)。0 = 目盛りを使わず段(LEVEL)だけで決める。
 static PRESET: AtomicU8 = AtomicU8::new(0);
-
-/// 打ち間違いを直すか(設定画面の「打ち間違いを補正する」。既定はオン)。
-static TYPO: AtomicBool = AtomicBool::new(true);
-
-/// 打ち間違いの直しを入れる・切る。プロセス全体で 1 つ。
-pub fn set_typo(on: bool) {
-    TYPO.store(on, Ordering::Relaxed);
-}
-
-/// 打ち間違いを直すか。
-pub fn typo_on() -> bool {
-    TYPO.load(Ordering::Relaxed)
-}
 
 /// 目盛りの数(設定画面の「思考時間」の 1〜8)。
 pub const PRESETS: u8 = 8;
