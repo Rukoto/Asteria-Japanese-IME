@@ -1071,19 +1071,22 @@ class _Process(ctypes.Structure):
                 ("threads", w.DWORD), ("parent", w.DWORD), ("priority", w.LONG), ("flags", w.DWORD), ("name", w.WCHAR * 260)]
 
 
-def kill_servers(seconds):
-    """seconds 秒の間、変換サーバーが始まるたびに、使えるようになる前に止める。止めた数を返す。"""
+def kill_servers(seconds, delays=(0,)):
+    """seconds 秒の間、変換サーバーが始まるたびに、delays 秒(順に使う)たったら止める。止めた数を返す。"""
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = w.HANDLE
     k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, ctypes.POINTER(_Process)]
     k.TerminateProcess.argtypes, k.CloseHandle.argtypes = [w.HANDLE, w.UINT], [w.HANDLE]
-    killed, end = set(), time.monotonic() + seconds
+    killed, seen, end = set(), {}, time.monotonic() + seconds
     while time.monotonic() < end:
         every = k.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
         one = _Process(size=ctypes.sizeof(_Process))
         more = k.Process32FirstW(every, ctypes.byref(one))
         while more:
+            due = False
             if one.name.lower() == "mozc_server.exe" and one.pid not in killed:
+                due = time.monotonic() >= seen.setdefault(one.pid, time.monotonic() + delays[len(seen) % len(delays)])
+            if due:
                 h = k.OpenProcess(1, False, one.pid)  # PROCESS_TERMINATE
                 if h:
                     if k.TerminateProcess(h, 1):
@@ -1097,8 +1100,17 @@ def kill_servers(seconds):
 
 def killed_while_starting(a):
     """変換サーバーが起動の途中で何度も止められても(更新の間に起きる)、アプリを開き直さずにまた変換できる"""
+    return works_after_kills(a, 4, (0,))
+
+
+def killed_when_ready(a):
+    """変換サーバーが、準備ができたすぐ後に何度も止められても(更新の間に起きる)、アプリが固まらず、また変換できる"""
+    return works_after_kills(a, 8, (0.1, 0.2, 0.15, 0.3, 0.05, 0.25))
+
+
+def works_after_kills(a, seconds, delays):
     killed = []
-    killer = threading.Thread(target=lambda: killed.append(kill_servers(4)))
+    killer = threading.Thread(target=lambda: killed.append(kill_servers(seconds, delays)))
     killer.start()
     while killer.is_alive():
         a.d.type("nihon", gap=0.1)
@@ -1340,7 +1352,7 @@ CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, 
          backspace, cancel, pick_with_keys, pick_with_mouse, leave_and_return, click_while_typing, latin_and_back,
          toggle_key, reconvert, reconvert_cancel, reconvert_sentence, long_sentence, space_through_sentence, window_below_lines,
          katakana_key, tab_prediction, mistake_notice, mistake_tab, mistake_left, click_back, mode_per_app]
-LAST = [window_restart, window_replaced, server_restart, fixed_from_start, killed_while_starting]  # 変換サーバーや候補の窓を止めるので、最後に試す
+LAST = [window_restart, window_replaced, server_restart, fixed_from_start, killed_while_starting, killed_when_ready]  # 変換サーバーや候補の窓を止めるので、最後に試す
 MULTITYPE_APPS = dict(vscode_program=VSCodeProgram, terminal=Terminal, edge_password=EdgePassword)
 APPS = dict(**MULTITYPE_APPS, notepad=Notepad, edit=Host, richedit=Host, wpf=Wpf, edge=Edge, edge_editable=EdgeEditable, chrome=Chrome,
             firefox=Firefox, vscode=VSCode, console=Console)
