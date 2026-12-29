@@ -809,6 +809,48 @@ def mode_per_app(a):
     return "abcxyz"
 
 
+def text_under(image):
+    """切り出した絵に、地の色と明るさの大きく違う点(文字)がいくつあるか。"""
+    gray = image.convert("L")
+    ground = max(enumerate(gray.histogram()), key=lambda x: x[1])[0]
+    return sum(n for level, n in enumerate(gray.histogram()) if abs(level - ground) > 90)
+
+
+def window_below_lines(a):
+    """確定前の文が何行にも折り返しても、候補の窓が文に重ならない(#452)"""
+    from PIL import ImageGrab
+    a.d.u.MoveWindow(a.hwnd, 0, a.top, 520, 370, True)
+    try:
+        time.sleep(0.5)
+        a.d.type("kyouhaasakaraamegafutteitanode" * 5, gap=0.01)
+        a.d.press("space", gap=4.0)  # GPU のない PC では、変換に何秒かかかることがある
+        a.d.press("space")
+        h = wait(a.d.candidates, 15)
+        need(h, "候補の窓が出ない")
+        time.sleep(0.8)
+        left, top, right, bottom = a.d.rect(h)
+        shot(a.out / f"{a.name}-below-open.png")
+        # 確定すると窓が消え、同じ文が同じ場所に残る。窓のあった所に字があれば、隠していた。
+        a.d.press("enter", gap=0.5)
+        need(wait(lambda: not a.d.candidates(), 5), "確定しても候補の窓が残っている")
+        time.sleep(0.5)
+        shot(a.out / f"{a.name}-below-closed.png")
+        _, _, app_right, app_bottom = a.d.rect(a.hwnd)
+        # 下のほうは、アプリの窓の縁や、後ろの別の窓にかかる。
+        area = (left + 12, top + 4, min(right, app_right) - 24, min(top + 90, bottom, app_bottom - 40))
+        need(area[2] > area[0] and area[3] > area[1], f"候補の窓がアプリの外にある: {(left, top, right, bottom)}")
+        hidden = text_under(ImageGrab.grab(area))
+        print(f"    候補の窓 {(left, top, right, bottom)}、その下にあった字の点 {hidden}", flush=True)
+        need(hidden < 20, f"候補の窓が、打っている文に重なっている(字の点 {hidden})")
+    finally:
+        a.d.u.MoveWindow(a.hwnd, 0, a.top, 720, 370, True)
+        time.sleep(0.3)
+    a.flush()
+    t = a.settled()
+    need(t.count("雨") == 5, f"5 回くり返した文のはず: {t!r}")
+    return t
+
+
 def katakana_key(a):
     """F7 でカタカナにして確定"""
     a.d.type("asuteria")
@@ -1087,8 +1129,8 @@ OUT_OF_ORDER = 3
 CASES = [convert, at_once, enter_twice, enter_twice_by_hand, edit_after_commit, off_at_once, switched_off_at_once,
          switched_off_while_typing, type_on_at_once, space_twice, cancel_at_once, fast_typing, go_on_typing,
          backspace, cancel, pick_with_keys, pick_with_mouse, leave_and_return, click_while_typing, latin_and_back,
-         toggle_key, reconvert, reconvert_cancel, reconvert_sentence, long_sentence, space_through_sentence, katakana_key, tab_prediction,
-         mistake_notice, mistake_tab, mistake_left, click_back, mode_per_app]
+         toggle_key, reconvert, reconvert_cancel, reconvert_sentence, long_sentence, space_through_sentence, window_below_lines,
+         katakana_key, tab_prediction, mistake_notice, mistake_tab, mistake_left, click_back, mode_per_app]
 LAST = [window_restart, window_replaced, server_restart, fixed_from_start, killed_while_starting]  # 変換サーバーや候補の窓を止めるので、最後に試す
 APPS = dict(notepad=Notepad, edit=Host, richedit=Host, wpf=Wpf, edge=Edge, edge_editable=EdgeEditable, chrome=Chrome,
             firefox=Firefox, vscode=VSCode, console=Console)

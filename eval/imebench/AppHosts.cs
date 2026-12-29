@@ -23,7 +23,7 @@ static class AppHosts {
   }
 
   static void Wpf(string marker) {
-    var box = new System.Windows.Controls.TextBox { FontSize = 24, AcceptsReturn = true };
+    var box = new System.Windows.Controls.TextBox { FontSize = 24, AcceptsReturn = true, TextWrapping = System.Windows.TextWrapping.Wrap };
     var window = new System.Windows.Window { Title = marker + "|", Width = 700, Height = 300, Left = 0, Top = 0, Content = box };
     box.TextChanged += (s, e) => window.Title = marker + "|" + box.Text;
     window.Loaded += (s, e) => { Activate(0x10000000); box.Focus(); };
