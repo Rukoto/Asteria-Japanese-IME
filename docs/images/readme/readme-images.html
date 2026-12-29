@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>README の絵の元</title>
+<!-- README の絵(このフォルダの *.png)の元。作り方: python docs/images/readme/render.py(Chrome と playwright が要る)
+     - 色・字・角丸は公式サイト(https://stemstudio.dev/asteria)に合わせる。
+     - parts/ の候補の窓は、製品の描画の部品(kotori_candidate_snapshot と同じ描き方)で描いた本物の絵。
+       cat: v5.18.1 で「かっているねこがさいきんふとってきた。」を変換した一覧。mistake: v5.18.0 をアプリで試したときの一覧と同じ行。
+     - parts/ の設定画面は、v5.18.2 の gui/config_dialog/web をそのまま Chrome で開いた絵。
+     - 数字の出どころは docs/verification/ime-benchmark-system-20261229.md。 -->
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=block");
+  :root { --bg: #fff; --mist: #f5f5f7; --ink: #1d1d1f; --slate: #5c5c63; --line: rgba(0,0,0,.08); --track: #e3e3e8; --bar: #c4c4ca;
+          --accent: #5b46e8; --soft: rgba(91,70,232,.085); --softline: rgba(91,70,232,.2); --card: #fff; --shadow: 0 18px 50px rgba(20,16,60,.13), 0 2px 8px rgba(0,0,0,.05);
+          --prism: linear-gradient(90deg, #6366f1 0%, #8b5cf6 52%, #ec4899 100%); --red: #e0342b;
+          --glow: radial-gradient(60% 70% at 30% 0%, rgba(99,102,241,.13), transparent 70%), radial-gradient(55% 65% at 78% 6%, rgba(236,72,153,.09), transparent 70%); }
+  [data-t=dark] { --bg: #000; --mist: #0d0d11; --ink: #f5f5f7; --slate: #b4b4bc; --line: rgba(255,255,255,.12); --track: #26262d; --bar: #5a5a64;
+          --accent: #a78bfa; --soft: rgba(167,139,250,.14); --softline: rgba(167,139,250,.28); --card: #141419; --shadow: 0 18px 60px rgba(0,0,0,.7); --red: #ff6961;
+          --glow: radial-gradient(60% 75% at 26% 0%, rgba(79,70,229,.36), transparent 70%), radial-gradient(52% 70% at 78% 4%, rgba(168,50,150,.24), transparent 70%); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; }
+  body { width: 840px; font-family: "Zen Kaku Gothic New", "Yu Gothic UI", sans-serif; color: var(--ink); font-feature-settings: "palt"; -webkit-font-smoothing: antialiased; }
+  .p { display: none; position: relative; width: 840px; border-radius: 28px; overflow: hidden; border: 1px solid var(--line); background: var(--glow), var(--mist); }
+  .p.bare { border: 0; border-radius: 0; background: none; overflow: visible; }
+  .grad { background: var(--prism); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .win { display: block; border-radius: 5px; box-shadow: var(--shadow); }
+
+  #hero { height: 800px; background: var(--glow), var(--bg); text-align: center; }
+  #hero .moon { width: 72px; height: 72px; margin-top: 54px; }
+  #hero h1 { font-size: 78px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin-top: 18px; }
+  [data-t=dark] #hero h1 { background: linear-gradient(#fff 20%, #b8bec9 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #hero .sub { font-size: 24px; font-weight: 500; color: var(--slate); margin-top: 12px; }
+  .doc { position: absolute; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); text-align: left; }
+  #hero .doc { left: 60px; right: 60px; top: 330px; height: 520px; border-radius: 22px 22px 0 0; padding: 34px 40px; }
+  .seg { padding-bottom: 5px; border-bottom: 2px solid var(--ink); margin-right: 4px; }
+  .seg.on { border-bottom-width: 4px; padding-bottom: 3px; }
+  #hero .line { font-size: 40px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+  #hero .win { position: absolute; left: 40px; top: 108px; width: 246px; }
+  #hero .say { position: absolute; left: 356px; top: 196px; font-size: 38px; font-weight: 700; line-height: 1.36; letter-spacing: -.01em; }
+
+  #cards { height: 220px; }
+  #cards .c { position: absolute; top: 0; width: 268px; height: 220px; border-radius: 22px; border: 1px solid var(--line); background: var(--mist); padding: 24px 24px; }
+  #cards i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--soft); border: 1px solid var(--softline); color: var(--accent); }
+  #cards b { display: block; font-size: 25px; font-weight: 700; margin-top: 18px; letter-spacing: -.01em; }
+  #cards span { display: block; font-size: 18px; font-weight: 500; line-height: 1.55; color: var(--slate); margin-top: 8px; }
+
+  #counts { height: 400px; }
+  #counts .big { position: absolute; left: 48px; top: 74px; font-size: 190px; font-weight: 700; line-height: 1; letter-spacing: -.05em; padding-right: 14px; }
+  #counts .un { position: absolute; left: 240px; top: 194px; font-size: 44px; font-weight: 700; }
+  #counts .cap { position: absolute; left: 54px; top: 284px; font-size: 20px; font-weight: 500; color: var(--slate); line-height: 1.5; }
+  #counts .r { position: absolute; left: 356px; width: 440px; height: 40px; display: flex; align-items: center; font-size: 19px; font-weight: 500; color: var(--slate); }
+  #counts .r em { font-style: normal; width: 168px; }
+  #counts .r u { display: block; height: 14px; border-radius: 7px; background: var(--bar); }
+  #counts .r s { text-decoration: none; margin-left: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  #counts .r.a { color: var(--ink); font-weight: 700; }
+  #counts .r.a u { background: var(--prism); }
+
+  #scatter { height: 520px; }
+  #scatter svg { display: block; font-family: inherit; }
+
+  #both { height: 440px; }
+  #both div { position: absolute; top: 0; width: 412px; height: 440px; border-radius: 28px; overflow: hidden; }
+  #both .l { left: 0; border: 1px solid rgba(0,0,0,.08); background: radial-gradient(80% 60% at 20% 0%, rgba(99,102,241,.16), transparent 70%), radial-gradient(80% 60% at 90% 10%, rgba(236,72,153,.12), transparent 70%), #f5f5f7; }
+  #both .d { right: 0; border: 1px solid rgba(255,255,255,.12); background: radial-gradient(80% 60% at 20% 0%, rgba(79,70,229,.4), transparent 70%), radial-gradient(80% 60% at 90% 6%, rgba(168,50,150,.28), transparent 70%), #000; }
+  #both img { position: absolute; left: 70px; top: 46px; width: 272px; }
+  #both .l img { box-shadow: 0 18px 50px rgba(20,16,60,.18), 0 2px 8px rgba(0,0,0,.06); }
+  #both .d img { box-shadow: 0 18px 60px rgba(0,0,0,.8); }
+
+  #mistake { height: 530px; }
+  #mistake .line { position: absolute; left: 52px; top: 40px; font-size: 36px; font-weight: 700; white-space: nowrap; letter-spacing: -.01em; }
+  #mistake .dot { padding-bottom: 6px; background: repeating-linear-gradient(90deg, var(--slate) 0 3px, transparent 3px 7px) bottom/100% 2px no-repeat; margin-right: 6px; }
+  #mistake .dot.bad { background: repeating-linear-gradient(90deg, var(--red) 0 5px, transparent 5px 9px) bottom/100% 4px no-repeat; }
+  #mistake .win { position: absolute; left: 52px; top: 112px; width: 294px; }
+  #mistake .say { position: absolute; left: 410px; top: 196px; font-size: 38px; font-weight: 700; line-height: 1.36; letter-spacing: -.01em; }
+  #mistake .sm { position: absolute; left: 412px; top: 316px; font-size: 20px; font-weight: 500; color: var(--slate); line-height: 1.6; }
+
+  #settings { height: 560px; }
+  #settings img { position: absolute; width: 640px; border-radius: 14px; box-shadow: var(--shadow); }
+  #settings .b { left: 158px; top: 40px; outline: 1px solid var(--line); }
+  #settings .f { left: 40px; top: 112px; outline: 1px solid var(--line); }
+
+  #button { width: 340px; height: 68px; border-radius: 34px; background: #5b46e8; border: 0; color: #fff; font-size: 24px; font-weight: 700; text-align: center; line-height: 66px; }
+</style>
+<body>
+  <div class="p" id="hero">
+    <img class="moon" src="../../design/2026-12-night/asteria-icon.png">
+    <h1>正確で、美しい。</h1>
+    <div class="sub">Windows の AI 日本語入力、Asteria。</div>
+    <div class="doc">
+      <div class="line"><span class="seg on">飼っている</span><span class="seg">猫が</span><span class="seg">最近</span><span class="seg">太ってきた。</span></div>
+      <img class="win" data-src="candidates-cat">
+      <div class="say">猫だから、<br><span style="margin-left:-.5em">「</span><span class="grad">飼う</span>」<span style="margin-left:-.45em">。</span></div>
+    </div>
+  </div>
+
+  <div class="p bare" id="cards">
+    <div class="c" style="left:0"><i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.4"/></svg></i><b>変換が正確</b><span>前の文まで AI が読んで、<br>漢字を選びます。</span></div>
+    <div class="c" style="left:286px"><i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M7 9.5h10M7 13h6"/></svg></i><b>画面が美しい</b><span>候補の窓も設定も、<br>明るい色と暗い色で。</span></div>
+    <div class="c" style="left:572px"><i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg></i><b>PC の中だけで動く</b><span>打った文章を、<br>外へ送りません。</span></div>
+  </div>
+
+  <div class="p" id="counts">
+    <div class="big grad">10</div><div class="un">文</div>
+    <div class="cap">ふつうの文 801文のうち、<br>直しが要った文の数</div>
+  </div>
+
+  <div class="p" id="scatter"></div>
+
+  <div class="p bare" id="both">
+    <div class="l"><img src="parts/candidates-cat-light.png"></div>
+    <div class="d"><img src="parts/candidates-cat-dark.png"></div>
+  </div>
+
+  <div class="p" id="mistake">
+    <div class="line"><span class="dot">明日の</span><span class="dot">会議には</span><span class="dot bad">来れると</span><span class="dot">思います</span></div>
+    <img class="win" data-src="candidates-mistake">
+    <div class="say">言葉の間違いに、<br>赤い点線。</div>
+    <div class="sm">正しい形は、2 番目に。<br>もう一度 Space で直ります。</div>
+  </div>
+
+  <div class="p" id="settings"><img class="b" data-other="settings"><img class="f" data-src="settings"></div>
+
+  <div class="p" id="button">無料でダウンロード</div>
+</body>
+<script>
+  const q = new URLSearchParams(location.search), T = q.get("t") || "light";
+  document.body.dataset.t = T;
+  for (const e of document.querySelectorAll("[data-src]")) e.src = `parts/${e.dataset.src}-${T}.png`;
+  for (const e of document.querySelectorAll("[data-other]")) e.src = `parts/${e.dataset.other}-${T === "light" ? "dark" : "light"}.png`;
+
+  // 直しが要った文 = 801 - 正解の数(判定待ちは不正解)
+  const N = 801;
+  [["Asteria", 791], ["Meltype", 782], ["TEKITO", 769], ["shunti IME", 767], ["Microsoft IME", 738], ["Google日本語入力", 722]].forEach(([n, ok], i) => {
+    const v = N - ok;
+    counts.insertAdjacentHTML("beforeend", `<div class="r${i ? "" : " a"}" style="top:${65 + i * 46}px"><em>${n}</em><u style="width:${v * 2.5}px"></u><s>${v}</s></div>`);
+  });
+
+  // [名前, ふつうの文 /801, 名前・専門用語・数字の多い文 /298, 名前を置く側]
+  const D = [["Meltype", 782, 278, "r"], ["TEKITO", 769, 281, "l"], ["shunti IME", 767, 270, "r"], ["Microsoft IME", 738, 262, "r"],
+    ["Copilot Keyboard", 733, 254, "b"], ["Beki IME", 731, 255, "l"], ["Google日本語入力", 722, 222, "r"], ["Sweet IME", 702, 236, "r"],
+    ["Mozkey", 688, 196, "l"], ["Mozc", 688, 193, "r"], ["Asteria", 791, 292, "l"]];
+  const dark = T === "dark", INK = dark ? "#f5f5f7" : "#1d1d1f", SUB = dark ? "#b4b4bc" : "#5c5c63", GRID = dark ? "rgba(255,255,255,.1)" : "rgba(0,0,0,.08)",
+    HALO = dark ? "#0d0d11" : "#f5f5f7", DOT = dark ? "#6e6e79" : "#b3b3ba";
+  const L = 100, R = 790, Tp = 92, B = 420, x = p => L + (p - 84) / 16 * (R - L), y = p => B - (p - 60) / 40 * (B - Tp);
+  const t = (s, X, Y, z, f, o = "") => `<text x="${X}" y="${Y}" font-size="${z}" fill="${f}" ${o}>${s}</text>`;
+  let s = `<defs><linearGradient id="pr"><stop offset="0" stop-color="#6366f1"/><stop offset=".52" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs>`;
+  for (const p of [60, 80, 100]) s += `<line x1="${L}" x2="${R}" y1="${y(p)}" y2="${y(p)}" stroke="${GRID}"/>` + t(p + "%", L - 14, y(p) + 6, 17, SUB, 'text-anchor="end"');
+  for (const p of [85, 90, 95, 100]) s += t(p + "%", x(p), B + 30, 17, SUB, 'text-anchor="middle"');
+  s += t("↑ 名前・専門用語・数字の多い文の正解率", 40, 50, 19, INK, 'font-weight="700"') + t("ふつうの文の正解率 →", R + 10, B + 66, 19, INK, 'font-weight="700" text-anchor="end"');
+  for (const d of D) {
+    const a = d[0] === "Asteria", cx = x(100 * d[1] / 801), cy = y(100 * d[2] / 298), r = a ? 14 : 9;
+    const at = { l: [cx - r - 9, cy + 6, "end"], r: [cx + r + 9, cy + 6, "start"], b: [cx, cy + r + 21, "middle"] }[d[3]];
+    s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${a ? "url(#pr)" : DOT}" stroke="${HALO}" stroke-width="2"/>` +
+      t(d[0], at[0], at[1], a ? 23 : 17, a ? INK : SUB, `text-anchor="${at[2]}" font-weight="${a ? 700 : 500}" stroke="${HALO}" stroke-width="5" stroke-linejoin="round" paint-order="stroke"`);
+  }
+  scatter.innerHTML = `<svg width="838" height="518" viewBox="0 0 838 518">${s}</svg>`;
+
+  document.getElementById(q.get("p") || "hero").style.display = "block";
+</script>
+</html>

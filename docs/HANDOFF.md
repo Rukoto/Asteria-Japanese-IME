@@ -29,7 +29,7 @@ Sandbox で前の版からの更新 → 公開の文は、その版で変わっ�
 - **応援のお願いを、Windows の通知から、画面の右下に自分で描く窓に変えた**([ADR 0113](adr/0113-recap-window.md)、[記録](verification/recap-window-20261229.md))。
   「応援する」は `https://stemstudio.dev/asteria/support?from=app` だけを開く(`src/gui/tool/kotori_support_window.cc`・`kotori_support_reminder.cc`)。
 - **打ち間違いの補正を切る設定をなくし、いつも補正する**(利用者の判断、[ADR 0114](adr/0114-always-fix-typos.md))。前の版でオフにして保存した設定も読まない。
-  README の設定画面の画像(`docs/images/settings.png`)と、その説明には、なくしたスイッチが残っている。差し替えは利用者に見せてから。
+  README の設定画面の絵は、なくしたスイッチのない v5.18.2 の画面に替えた(絵の元と作り方は `docs/images/readme/`)。
 
 **v5.18.2 の次に出すもの**:
 - **二重敬語の直し方が「たい」「ながら」などの前で崩れるのを直した**(#459、REQ-9-7、[記録](verification/double-honorific-forms-20261230.md))。「おっしゃられたい」を
