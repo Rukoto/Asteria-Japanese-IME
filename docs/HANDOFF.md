@@ -1,7 +1,8 @@
-# 現在の引き継ぎ(2026-12-30、公開版は v5.18.2、次は v5.19.0)
+# 現在の引き継ぎ(2026-12-30、公開版は v5.19.0)
 
 **次にやること**:
-- **v5.19.0 を公開する**(MultiType と #459。[記録](verification/multitype-20261230.md))。MultiType は**オフのまま**出し、初めからオンにするかは、結果を見て利用者が決める。
+- **MultiType を初めからオンにするか**を、[結果](verification/multitype-20261230.md)を見て利用者が決める。v5.19.0 では**オフのまま**出した。
+- **v5.19.0 の知らせ**は、まだ出していない。出すときは利用者に聞いてから(下の v5.18.2 の知らせと置き換わる)。
 - **v5.18.2 の知らせを全員に広げる。** 12/30 02:05 に公開し([記録](verification/release-v5182-20261230.md))、02:45 から 10 台に 1 台へ知らせている(v5.18.1 の知らせと置き換えた)。
   12/31 まで不具合の報告がなければ、広げてよいかを利用者に聞く。`python -X utf8 mozc/tools/sign_update.py make v5.18.2 --percent <割合> --msi <確かめた Asteria64.msi> --out notice.txt` で
   作って `publish` する。不具合の報告があれば `sign_update.py stop`。v5.19.0 の知らせを出すときも、利用者に聞いてから。
@@ -33,7 +34,7 @@ Sandbox で前の版からの更新 → 公開の文は、その版で変わっ�
 - **打ち間違いの補正を切る設定をなくし、いつも補正する**(利用者の判断、[ADR 0114](adr/0114-always-fix-typos.md))。前の版でオフにして保存した設定も読まない。
   README の設定画面の絵は、なくしたスイッチのない v5.18.2 の画面に替えた(絵の元と作り方は `docs/images/readme/`)。
 
-**v5.19.0(公開の前)**: 確かめた結果は [multitype-20261230](verification/multitype-20261230.md)。
+**v5.19.0(2026-12-30)**: 確かめた結果は [release-v5190](verification/release-v5190-20261230.md)。
 - **MultiType を足した**(REQ-9-11〜9-13、[ADR 0115](adr/0115-multitype.md))。半角/全角を押さずに、日本語と英語を打てる。設定の「入力」でオンにする(初めはオフ)。
   見分けるのは `crates/asteria-switchless`(1 キーごとに、日本語の語と英単語の並びの点を比べる)。Mozc からは `src/engine/asteria_switchless.cc` が
   `asteria_engine.dll` を通して呼ぶ。コードを打っている所・コマンドの窓・パスワードの欄では、キーをアプリに渡す(`src/win32/tip/asteria_multi_type.cc`)。
