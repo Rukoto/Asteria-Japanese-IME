@@ -1088,7 +1088,7 @@ def kill_servers(seconds, when_ready=False):
         if not event:
             return False
         try:
-            return k.WaitForSingleObject(event, 2) == 0
+            return k.WaitForSingleObject(event, 100) == 0
         finally:
             k.CloseHandle(event)  # 持ったままだと、次の起動が、鳴り終わった知らせを使ってしまう。
 
@@ -1103,8 +1103,9 @@ def kill_servers(seconds, when_ready=False):
                     found[one.pid] = h
             more = k.Process32NextW(every, ctypes.byref(one))
         k.CloseHandle(every)
-        if not when_ready or not killed or told():  # はじめに動いているものは、すぐに止める。
-            for pid in found.keys() - killed:
+        alive = found.keys() - killed
+        if alive and (not when_ready or not killed or told()):  # はじめに動いているものは、すぐに止める。
+            for pid in alive:
                 if k.TerminateProcess(found[pid], 1):
                     killed.add(pid)
         time.sleep(0.002)
