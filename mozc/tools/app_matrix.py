@@ -1071,46 +1071,61 @@ class _Process(ctypes.Structure):
                 ("threads", w.DWORD), ("parent", w.DWORD), ("priority", w.LONG), ("flags", w.DWORD), ("name", w.WCHAR * 260)]
 
 
-def kill_servers(seconds, delays=(0,)):
-    """seconds 秒の間、変換サーバーが始まるたびに、delays 秒(順に使う)たったら止める。止めた数を返す。"""
+def kill_servers(seconds, when_ready=False):
+    """seconds 秒の間、変換サーバーが始まるたびに、使えるようになる前に止める。when_ready なら、準備ができたとアプリに知らせた瞬間に止める。止めた数を返す。"""
     k = ctypes.WinDLL("kernel32", use_last_error=True)
-    k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = w.HANDLE
+    k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = k.OpenEventW.restype = w.HANDLE
     k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, ctypes.POINTER(_Process)]
     k.TerminateProcess.argtypes, k.CloseHandle.argtypes = [w.HANDLE, w.UINT], [w.HANDLE]
-    killed, seen, end = set(), {}, time.monotonic() + seconds
+    k.OpenEventW.argtypes, k.WaitForSingleObject.argtypes = [w.DWORD, w.BOOL, w.LPCWSTR], [w.HANDLE, w.DWORD]
+    # アプリが待つ知らせの名前(Mozc の src/ipc/named_event.cc と src/session/session_server.cc)。
+    sid = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.strip().split('"')[-2]
+    ready = f"Local\\Kotori.event.{sid}.session"
+    found, killed, end = {}, set(), time.monotonic() + seconds
+
+    def told():
+        event = k.OpenEventW(0x00100000, False, ready)  # SYNCHRONIZE
+        if not event:
+            return False
+        try:
+            return k.WaitForSingleObject(event, 2) == 0
+        finally:
+            k.CloseHandle(event)  # 持ったままだと、次の起動が、鳴り終わった知らせを使ってしまう。
+
     while time.monotonic() < end:
         every = k.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
         one = _Process(size=ctypes.sizeof(_Process))
         more = k.Process32FirstW(every, ctypes.byref(one))
         while more:
-            due = False
-            if one.name.lower() == "mozc_server.exe" and one.pid not in killed:
-                due = time.monotonic() >= seen.setdefault(one.pid, time.monotonic() + delays[len(seen) % len(delays)])
-            if due:
+            if one.name.lower() == "mozc_server.exe" and one.pid not in found:
                 h = k.OpenProcess(1, False, one.pid)  # PROCESS_TERMINATE
                 if h:
-                    if k.TerminateProcess(h, 1):
-                        killed.add(one.pid)
-                    k.CloseHandle(h)
+                    found[one.pid] = h
             more = k.Process32NextW(every, ctypes.byref(one))
         k.CloseHandle(every)
+        if not when_ready or not killed or told():  # はじめに動いているものは、すぐに止める。
+            for pid in found.keys() - killed:
+                if k.TerminateProcess(found[pid], 1):
+                    killed.add(pid)
         time.sleep(0.002)
+    for h in found.values():
+        k.CloseHandle(h)
     return len(killed)
 
 
 def killed_while_starting(a):
     """変換サーバーが起動の途中で何度も止められても(更新の間に起きる)、アプリを開き直さずにまた変換できる"""
-    return works_after_kills(a, 4, (0,))
+    return works_after_kills(a, 4)
 
 
 def killed_when_ready(a):
-    """変換サーバーが、準備ができたすぐ後に何度も止められても(更新の間に起きる)、アプリが固まらず、また変換できる"""
-    return works_after_kills(a, 8, (0.1, 0.2, 0.15, 0.3, 0.05, 0.25))
+    """変換サーバーが、準備ができたと知らせた瞬間に何度も止められても(更新の間に起きる)、アプリが固まらず、また変換できる"""
+    return works_after_kills(a, 8, when_ready=True)
 
 
-def works_after_kills(a, seconds, delays):
+def works_after_kills(a, seconds, when_ready=False):
     killed = []
-    killer = threading.Thread(target=lambda: killed.append(kill_servers(seconds, delays)))
+    killer = threading.Thread(target=lambda: killed.append(kill_servers(seconds, when_ready)))
     killer.start()
     while killer.is_alive():
         a.d.type("nihon", gap=0.1)
