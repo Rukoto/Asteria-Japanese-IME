@@ -1,17 +1,19 @@
-# 現在の引き継ぎ(2026-12-29、公開版は v5.18.1、次は v5.19.0)
+# 現在の引き継ぎ(2026-12-30、公開版は v5.18.2、次は v5.19.0)
 
 **次にやること**:
-- **v5.18.1 の知らせを全員に広げる。** 12/29 02:21 に公開し([記録](verification/release-v5181-20261229.md))、12/29 13:02 から 10 台に 1 台へ知らせている(v5.18.0 の知らせと置き換えた)。
-  12/30 の午後まで不具合の報告がなければ、広げてよいかを利用者に聞く。`python -X utf8 mozc/tools/sign_update.py make v5.18.1 --percent <割合> --msi <確かめた Asteria64.msi> --out notice.txt` で
-  作って `publish` する。不具合の報告があれば `sign_update.py stop`。
-  #371 と #394 には、直したことを返事した。
+- **v5.19.0 を公開する**(MultiType と #459。[記録](verification/multitype-20261230.md))。MultiType は**オフのまま**出し、初めからオンにするかは、結果を見て利用者が決める。
+- **v5.18.2 の知らせを全員に広げる。** 12/30 02:05 に公開し([記録](verification/release-v5182-20261230.md))、02:45 から 10 台に 1 台へ知らせている(v5.18.1 の知らせと置き換えた)。
+  12/31 まで不具合の報告がなければ、広げてよいかを利用者に聞く。`python -X utf8 mozc/tools/sign_update.py make v5.18.2 --percent <割合> --msi <確かめた Asteria64.msi> --out notice.txt` で
+  作って `publish` する。不具合の報告があれば `sign_update.py stop`。v5.19.0 の知らせを出すときも、利用者に聞いてから。
   **`update.txt` は二度と置かない。** v5.13.0〜v5.15.0 の更新役が読んで、画面なしに入れてしまう。
 - [425 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/425)(カスペルスキーが v5.13.0 の更新役を「トロイの木馬」とした)は、12/30 に閉じた
   (利用者の指示。疑われた自動更新は v5.16.0 でなくし、その後の報告がない)。なぜ疑われたかと、今の版がどう判定されるかは確かめていない。コード署名は、申し込みが利用者の名前でしかできないので、まだ何もしていない。
 - [452 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/452)(折り返した文に候補の窓が重なる)を直した。10 種類の入力欄で確かめた
-  ([記録](verification/candidate-below-wrapped-text-20261229.md))。次の版で出し、報告者に返事する(文は利用者の了解を取ってから)。
+  ([記録](verification/candidate-below-wrapped-text-20261229.md))。v5.18.2 で出した。報告者への返事は、文を利用者に見せてから。
 - [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。進め方と見せ方は利用者と決めた(1 文ずつ順に開き、終わりに小さな札を出す)。
-  v5.19.0 で出す。
+  MultiType を先に出すことになったので、v5.20.0 より後で出す。
+- **小文字で打ったふつうの英単語が、全部大文字になることがある**(v5.18.2 からある。「konomenuha」が「このMENUは」、「bag」が「BAG」、「nice」が「NICE」)。`mixed.rs` の
+  `EnglishWords::get` が、`english.dat` でいちばん多い表記をそのまま使うため(「File」だけは「file」に戻している)。直したら、変換の前後比較が要る。
 - 待つ間に押したキーの途中の直し(下の「まだ直していないこと」)。
 - 公開と main のビルドが、辞書の元のファイルを配る GitHub の混雑(503)で、始めてすぐ失敗することがあった(12/25〜26 に 4 回)。間を空けてやり直すようにした
   ([PR 433](https://github.com/aruiki/Asteria-Japanese-IME/pull/433)、`mozc/tools/retry_open.py`)。それでも落ちたら、実行をやり直せば通る。
@@ -31,7 +33,11 @@ Sandbox で前の版からの更新 → 公開の文は、その版で変わっ�
 - **打ち間違いの補正を切る設定をなくし、いつも補正する**(利用者の判断、[ADR 0114](adr/0114-always-fix-typos.md))。前の版でオフにして保存した設定も読まない。
   README の設定画面の絵は、なくしたスイッチのない v5.18.2 の画面に替えた(絵の元と作り方は `docs/images/readme/`)。
 
-**v5.18.2 の次に出すもの**:
+**v5.19.0(公開の前)**: 確かめた結果は [multitype-20261230](verification/multitype-20261230.md)。
+- **MultiType を足した**(REQ-9-11〜9-13、[ADR 0115](adr/0115-multitype.md))。半角/全角を押さずに、日本語と英語を打てる。設定の「入力」でオンにする(初めはオフ)。
+  見分けるのは `crates/asteria-switchless`(1 キーごとに、日本語の語と英単語の並びの点を比べる)。Mozc からは `src/engine/asteria_switchless.cc` が
+  `asteria_engine.dll` を通して呼ぶ。コードを打っている所・コマンドの窓・パスワードの欄では、キーをアプリに渡す(`src/win32/tip/asteria_multi_type.cc`)。
+  1 行を打って試す道具は `mozc/tools/switchless_type.py`、アプリの表は「App matrix」の `multitype`。
 - **二重敬語の直し方が「たい」「ながら」などの前で崩れるのを直した**(#459、REQ-9-7、[記録](verification/double-honorific-forms-20261230.md))。「おっしゃられたい」を
   「おっしゃったい」にしていた。くださられる・見れよう・検討ささせて なども見つける。
 

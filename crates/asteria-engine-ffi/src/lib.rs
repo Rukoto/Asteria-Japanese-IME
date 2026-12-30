@@ -4,6 +4,7 @@
 //! Rust 側の panic はここで止め(`catch_unwind`)、失敗の値として返す。
 #![allow(unsafe_code)]
 
+pub mod switchless;
 #[cfg(test)]
 mod tests;
 

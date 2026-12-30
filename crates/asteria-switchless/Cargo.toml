@@ -1,0 +1,19 @@
+[package]
+name = "asteria-switchless"
+description = "Asteria IME: 切り替えなし入力(打ったキーが日本語か英語かを見分ける)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+asteria-composer = { path = "../asteria-composer" }
+asteria-dict = { path = "../asteria-dict" }
+
+[dev-dependencies]
+serde_json = "1"

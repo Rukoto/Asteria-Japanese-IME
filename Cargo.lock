@@ -226,10 +226,12 @@ name = "asteria-engine-ffi"
 version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
+ "asteria-composer",
  "asteria-dict",
  "asteria-engine",
  "asteria-learn",
  "asteria-lm",
+ "asteria-switchless",
 ]
 
 [[package]]
@@ -376,6 +378,15 @@ dependencies = [
  "asteria-learn",
  "asteria-predict",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "asteria-switchless"
+version = "0.1.0-beta.1"
+dependencies = [
+ "asteria-composer",
+ "asteria-dict",
+ "serde_json",
 ]
 
 [[package]]

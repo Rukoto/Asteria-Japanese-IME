@@ -116,6 +116,22 @@ void asteria_engine_set_effort(AsteriaEngine* engine, int level);
 /* 思考時間の目盛り(1〜8)。考える量と AI が作る文の本数の両方を決める。古い DLL にはない。 */
 void asteria_engine_set_think_preset(AsteriaEngine* engine, int preset);
 
+/* 切り替えなし入力(docs/adr/0115)。打ったキーを、日本語の所と英語の所に分ける。変換のエンジンとは別に開き、
+ * どのスレッドから呼んでもよい。古い DLL にはない。 */
+typedef struct AsteriaSwitchless AsteriaSwitchless;
+/* 開く(読み込みが終わるまで返らない。0.2 秒ほど)。data_dir は mitsume/english.dat と KotoriEnglish.tsv の置き場。 */
+AsteriaSwitchless* asteria_switchless_open(const char* dict_path, const char* data_dir);
+/* 分ける。left はカーソルの前の文字、finished は打ち終わったか(0 なら打ちかけの語も考える)。ends[i] に i 番目の所の
+ * 終わり(キーの数)、english[i] に英語なら 1 を入れて、所の数を返す。英語の所がないか、capacity より多ければ 0。 */
+size_t asteria_switchless_split(const AsteriaSwitchless* self, const char* keys, const char* left,
+                                int finished, uint32_t* ends, uint8_t* english, size_t capacity);
+/* Space を、変換ではなく英単語の区切りとみなすなら 1。 */
+int asteria_switchless_space_ends_word(const AsteriaSwitchless* self, const char* keys,
+                                       const char* left);
+/* カーソルのある所が、コードやコマンドを書く所なら 1。left は、分からなければ NULL。 */
+int asteria_switchless_is_code(const char* exe, const char* title, const char* left);
+void asteria_switchless_close(AsteriaSwitchless* self);
+
 /* 閉じる(走っている採点は打ち切る)。NULL は何もしない。 */
 void asteria_engine_close(AsteriaEngine* engine);
 

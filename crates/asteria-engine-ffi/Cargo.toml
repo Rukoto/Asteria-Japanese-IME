@@ -19,7 +19,9 @@ workspace = true
 
 [dependencies]
 anyhow = "1"
+asteria-composer = { path = "../asteria-composer" }
 asteria-dict = { path = "../asteria-dict" }
 asteria-engine = { path = "../asteria-engine" }
 asteria-learn = { path = "../asteria-learn" }
 asteria-lm = { path = "../asteria-lm" }
+asteria-switchless = { path = "../asteria-switchless" }
