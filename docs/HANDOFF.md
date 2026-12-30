@@ -12,7 +12,8 @@
   ([記録](verification/candidate-below-wrapped-text-20261229.md))。v5.18.2 で出した。12/30 に報告者へ返事をした。直ったと返事が来たら閉じる。
 - [459 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/459)(二重敬語の直し方が崩れる)は v5.19.0 で直し、12/30 に返事をした。直ったと返事が来たら閉じる。
 - **設定画面を Apple 風に作り直した**([ADR 0116](adr/0116-settings-with-evidence.md)、[記録](verification/settings-redesign-20261230.md))。要素ごとに要る・要らないを根拠で決め、虹色と動きを絞って入れた。
-  見た目を利用者が見てから取り込む。取り込んだら、README の設定画面の絵(`docs/images/readme/`)と、ほかの AI に渡す説明書も新しい画面に合わせる(絵の差し替えは利用者に見せてから)。
+  利用者が見た目を見て、12/30 に取り込んだ([PR 468](https://github.com/aruiki/Asteria-Japanese-IME/pull/468))。次の版で公開する。
+  公開するときに、README の設定画面の絵(`docs/images/readme/`)も新しい画面に替える(替える前に利用者に見せる)。
 - [463 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/463)(GPU のメモリが 8 GB の PC でメモリを減らす試作)は、選んだ人だけが使う形(構成①)の PR を頼んだ。
   PR が来たら、取り込む前に利用者へ知らせる。設定のスイッチと、Mozc を通した確認、アプリでの試験はこちらで行う。
 - [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。進め方と見せ方は利用者と決めた(1 文ずつ順に開き、終わりに小さな札を出す)。
