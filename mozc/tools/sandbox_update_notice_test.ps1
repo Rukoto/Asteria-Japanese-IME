@@ -89,6 +89,8 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace Win -Name Api -MemberDefinition @"
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] rect);
 [DllImport("user32.dll")] public static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);
 "@
 [void][Win.Api]::SetProcessDPIAware()
@@ -134,6 +136,12 @@ function ClickAt([int]$x, [int]$y) {
   $px = [int]($x * $scale) + $(if ($x -lt 0) { $b.Width }); $py = [int]($y * $scale) + $(if ($y -lt 0) { $b.Height })
   [void][Win.Api]::SetCursorPos($px, $py); Start-Sleep -Milliseconds 300
   foreach ($flag in 2, 4) { [Win.Api]::mouse_event($flag, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+}
+# 前に出ている窓の左上から数えた場所を押す(窓の出る場所が変わってもよいように)。
+function ClickWindow([int]$x, [int]$y) {
+  $r = New-Object 'int[]' 4
+  [void][Win.Api]::GetWindowRect([Win.Api]::GetForegroundWindow(), $r)
+  ClickAt ([int]($r[0] / $scale) + $x) ([int]($r[1] / $scale) + $y)
 }
 function WaitDownload([int]$count, [string]$from) {
   for ($i = 0; $i -lt 45; $i++) {
@@ -182,7 +190,7 @@ Copy-Item C:\files\few.txt C:\www\notice.txt -Force
 "last_check=1`nlot=5.99.2.100 50" | Set-Content $state -Encoding ascii
 Say "くじに外れた PC のタスク: $(RunTask)(10 のはず)、通知 $((Toasts).Count) 件(0 のはず)"
 
-# 設定画面の「確かめる」。
+# 設定画面の「更新を確認」。
 if (Test-Path C:\webview2) {
   Copy-Item C:\webview2 C:\webview2-local -Recurse
   $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\webview2-local'
@@ -190,8 +198,8 @@ if (Test-Path C:\webview2) {
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force  # 前にあると、設定画面が隠れる
 Start-Process "$dir\mozc_tool.exe" -ArgumentList '--mode=config_dialog'
 Start-Sleep 12
-ClickAt 80 347; Start-Sleep 1    # 「その他」のページ
-ClickAt 1013 394; Start-Sleep 5  # 「確かめる」
+ClickWindow 117 238; Start-Sleep 1  # 「一般」のページ
+ClickWindow 802 569; Start-Sleep 5  # 「更新を確認」
 Shot 'settings'
 [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 300
 [Windows.Forms.SendKeys]::SendWait('{ENTER}')  # 「ダウンロード」(はじめは「キャンセル」が選ばれている)

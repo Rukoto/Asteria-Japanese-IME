@@ -12,7 +12,8 @@
   ([記録](verification/candidate-below-wrapped-text-20261229.md))。v5.18.2 で出した。12/30 に報告者へ返事をした。直ったと返事が来たら閉じる。
 - [459 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/459)(二重敬語の直し方が崩れる)は v5.19.0 で直し、12/30 に返事をした。直ったと返事が来たら閉じる。
 - **設定画面を Apple 風に作り直した**([ADR 0116](adr/0116-settings-with-evidence.md)、[記録](verification/settings-redesign-20261230.md))。要素ごとに要る・要らないを根拠で決め、虹色と動きを絞って入れた。
-  見た目を利用者が見てから取り込む。取り込んだら、README の設定画面の絵(`docs/images/readme/`)と、ほかの AI に渡す説明書も新しい画面に合わせる(絵の差し替えは利用者に見せてから)。
+  利用者が見た目を見て、12/30 に取り込んだ([PR 468](https://github.com/aruiki/Asteria-Japanese-IME/pull/468))。v5.20.0 で公開する。
+  README の設定画面の絵(`docs/images/readme/`)は、差し替え案を利用者に見せてから替える。
 - [463 番](https://github.com/aruiki/Asteria-Japanese-IME/issues/463)(GPU のメモリが 8 GB の PC でメモリを減らす試作)は、選んだ人だけが使う形(構成①)の PR を頼んだ。
   PR が来たら、取り込む前に利用者へ知らせる。設定のスイッチと、Mozc を通した確認、アプリでの試験はこちらで行う。
 - [カード 105](tasks/105-proofreading.md)(書き終えた文を選んで校正する)。進め方と見せ方は利用者と決めた(1 文ずつ順に開き、終わりに小さな札を出す)。
@@ -37,6 +38,11 @@ Sandbox で前の版からの更新 → 公開の文は、その版で変わっ�
   「応援する」は `https://stemstudio.dev/asteria/support?from=app` だけを開く(`src/gui/tool/kotori_support_window.cc`・`kotori_support_reminder.cc`)。
 - **打ち間違いの補正を切る設定をなくし、いつも補正する**(利用者の判断、[ADR 0114](adr/0114-always-fix-typos.md))。前の版でオフにして保存した設定も読まない。
   README の設定画面の絵は、なくしたスイッチのない v5.18.2 の画面に替えた(絵の元と作り方は `docs/images/readme/`)。
+
+**v5.20.0(2026-12-30)**: 確かめた結果は [release-v5200](verification/release-v5200-20261230.md)。
+- **設定画面を Apple 風に作り直した**([ADR 0116](adr/0116-settings-with-evidence.md)、[記録](verification/settings-redesign-20261230.md))。変えたのは `src/gui/config_dialog/` の
+  4 ファイルだけで、設定の項目・名前・保存の形は同じ。「その他」のページは「一般」になった。
+- お知らせの試験(`mozc/tools/sandbox_update_notice_test.ps1`)が押す場所を、新しい設定画面に合わせた。
 
 **v5.19.0(2026-12-30)**: 確かめた結果は [release-v5190](verification/release-v5190-20261230.md)。
 - **MultiType を足した**(REQ-9-11〜9-13、[ADR 0115](adr/0115-multitype.md))。半角/全角を押さずに、日本語と英語を打てる。設定の「入力」でオンにする(初めはオフ)。
