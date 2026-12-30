@@ -1447,7 +1447,7 @@ index d0a14b581..4463f3ccb 100644
    SetupProductVersion(1);  // new version
    server_launcher_->set_start_server_result(true);
 diff --git a/src/client/server_launcher.cc b/src/client/server_launcher.cc
-index d46b15cea..5d9025ee3 100644
+index d46b15cea..982605590 100644
 --- a/src/client/server_launcher.cc
 +++ b/src/client/server_launcher.cc
 @@ -27,6 +27,7 @@
@@ -1466,7 +1466,19 @@ index d46b15cea..5d9025ee3 100644
  #include "base/system_util.h"
  #include "base/vlog.h"
  #include "client/client.h"
-@@ -105,6 +107,19 @@ bool ServerLauncher::StartServer(ClientInterface *client) {
+@@ -75,6 +77,11 @@ constexpr absl::Duration kRetryIntervalForServer = absl::Milliseconds(1000);
+ // Try 20 times to check mozc_server is running
+ constexpr uint32_t kTrial = 20;
+ 
++// Asteria: 起動したサーバーがもう動いていないときに、つながるかを試す回数。更新の間は、準備ができたと知らせた
++// すぐ後に止められることがある。20 回試すと、打っているアプリがその間固まる。ここであきらめても、
++// client.cc の RetryStartServer が 0.5 秒おきに試し直す。
++constexpr int kTrialWithoutProcess = 2;
++
+ #ifdef DEBUG
+ // Load special flags for server.
+ // This should be enabled on debug build
+@@ -105,6 +112,19 @@ bool ServerLauncher::StartServer(ClientInterface *client) {
      return false;
    }
  
@@ -1486,6 +1498,23 @@ index d46b15cea..5d9025ee3 100644
    // ping first
    if (client->PingServer()) {
      return true;
+@@ -197,10 +217,16 @@ bool ServerLauncher::StartServer(ClientInterface *client) {
+   }
+ 
+   // Try to connect mozc_server just in case.
++  int trials_without_process = 0;
+   for (int trial = 0; trial < kTrial; ++trial) {
+     if (client->PingServer()) {
+       return true;
+     }
++    if (!Process::IsProcessAlive(pid, false) &&
++        ++trials_without_process >= kTrialWithoutProcess) {
++      LOG(ERROR) << "The launched server is gone";
++      return false;
++    }
+     absl::SleepFor(kRetryIntervalForServer);
+   }
+ 
 diff --git a/src/composer/composer.cc b/src/composer/composer.cc
 index 56e4a18d4..88ed2782e 100644
 --- a/src/composer/composer.cc
