@@ -447,10 +447,6 @@ struct llama_model * asteria_lm_load(const char * path, int vocab_only) {
             params.n_gpu_layers = 999;
             params.load_mode = LLAMA_LOAD_MODE_NONE;
         } else {
-            devs[0] = NULL;
-            if (!params.vocab_only) {
-                params.devices = devs;
-            }
             params.n_gpu_layers = 0;
         }
         model = g_dyn.p_model_load_from_file(path, params);
@@ -537,9 +533,6 @@ struct llama_context * asteria_lm_ctx_new(struct llama_model * model, uint32_t n
         params.n_threads_batch = n_threads;
         params.kv_unified = true;
         params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-        if (!g_dyn.use_gpu || g_dyn.gpu_dev == NULL) {
-            params.offload_kqv = false;
-        }
         ctx = g_dyn.p_init_from_model(model, params);
     } else {
         struct llama_context_params params = llama_context_default_params();
